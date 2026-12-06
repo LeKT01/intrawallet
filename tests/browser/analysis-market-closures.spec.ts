@@ -161,3 +161,60 @@ test('Analyses garde les mêmes règles de lecture avec chaque période et caté
     }
   }
 })
+
+test('Analyses permet de lire chaque fermeture Tradegate de fin d’année à toutes les plages', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date('2027-01-04T21:00:00Z'))
+  await page.addInitScript(() => localStorage.setItem('portefeuille.auto-refresh', 'off'))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Ajoute ton premier investissement' })).toBeVisible()
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('portefeuille-local')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['positions', 'marks'], 'readwrite')
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+        const positions = tx.objectStore('positions')
+        const marks = tx.objectStore('marks')
+        const createdAt = Date.parse('2026-12-28T10:00:00Z')
+        for (const [category, reference, listing] of [['etf', 'MANUAL:TEST-TGAT', 'TGAT:TEST'], ['crypto', 'MANUAL:TEST-COIN', undefined]] as const) {
+          positions.put({ id: reference, category, reference, listing, name: reference, platform: 'Test',
+            createdAt, quantity: '1', valuation: null, cost: { kind: 'exact', amount: '50' } })
+          for (const [i, at] of [Date.parse('2026-12-30T13:00:00Z'), Date.parse('2027-01-04T20:00:00Z')].entries()) {
+            marks.put({ id: reference + i, kind: 'market', target: category + '/' + reference,
+              price: category === 'etf' ? '120' : i === 0 ? '80' : '120', at, sourceAt: at, source: 'Cours fictif' })
+          }
+        }
+      })
+    } finally { db.close() }
+  })
+  await page.goto('/#analytics')
+  await page.reload()
+  const panel = page.locator('section.chart-panel', { has: page.getByRole('heading', { name: 'Évolution de la répartition' }) })
+  const range = panel.locator('.period-select select')
+  const readout = panel.locator('.history-readout')
+  const previous = panel.getByRole('button', { name: 'Point précédent' })
+  const closures = ['3 janv. 2027', '2 janv. 2027', '1 janv. 2027', '31 déc. 2026']
+  for (const value of ['7', '30', '183', '365', 'Infinity', '90']) {
+    await range.selectOption(value)
+    for (const [category, expected] of [['etf', '60%'], ['crypto', '40%'], ['stock', '0%']]) {
+      await panel.getByLabel('Catégorie historique').selectOption(category)
+      await expect(readout).toContainText('4 janv. 2027')
+      for (const date of closures) {
+        await previous.tap()
+        await expect(readout).toContainText(date)
+        await expect(readout).toContainText('Marchés fermés')
+        await expect(readout.locator('strong')).toHaveText(expected)
+      }
+      await previous.tap()
+      await expect(readout).toContainText('30 déc. 2026')
+      await expect(readout).not.toContainText('Marchés fermés')
+      await expect(panel.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+$/)
+    }
+  }
+})

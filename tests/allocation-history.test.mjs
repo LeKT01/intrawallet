@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Decimal } from 'decimal.js'
 import { allocationChartPoints } from '../src/allocationHistory.ts'
+import { closingSessionForClosedDay, marketClosedDay } from '../src/marketCalendar.ts'
 
 function point(date, values, extra = {}) {
   const allocation = values && Object.fromEntries(Object.entries(values).map(([key, amount]) => [key, new Decimal(amount)]))
@@ -164,4 +165,22 @@ test('chaque date de fermeture consécutive reprend le relevé daté, même sép
   const mixed = allocationChartPoints([{ ...before, equityVenues: ['SW', 'US'] }, after], 'stock', '2026-12-28')
   assert.ok(!mixed.some(p => p.date === '2026-12-24')) // SIX fermée, séance écourtée aux États-Unis.
   assert.ok(mixed.some(p => p.date === '2026-12-25'))
+})
+
+
+test('Tradegate, SIX et Xetra ferment quatre jours consécutifs fin 2026', () => {
+  const closures = ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
+  for (const venue of ['TGAT', 'XSWX', 'XETR']) {
+    for (const date of closures) assert.equal(closingSessionForClosedDay(venue, date), '2026-12-30')
+    const points = allocationChartPoints([
+      point('2026-12-30', { etf: 55, crypto: 45 }, { equityVenues: [venue] }),
+      point('2027-01-04', { etf: 75, crypto: 25 }, { equityVenues: [venue] }),
+    ], 'etf', '2027-01-05')
+    assert.deepEqual(points.slice(1, -1).map(p => [p.date, p.value.toFixed()]), closures.map(date => [date, '0.55']))
+    for (const carried of points.slice(1, -1)) assert.match(carried.detail, /Marchés fermés.*30\.12\.26/)
+    assert.equal(points.at(-1).value.toFixed(), '0.75')
+  }
+  for (const date of ['2026-12-30','2027-01-04','2027-05-06','2027-05-17']) assert.equal(marketClosedDay('TGAT', date), false)
+  assert.equal(marketClosedDay('XETR', '2027-05-06'), false)
+  assert.equal(marketClosedDay('XSWX', '2027-05-06'), true)
 })
