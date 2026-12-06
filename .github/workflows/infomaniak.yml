@@ -1,6 +1,8 @@
 name: Déployer IntraWallet sur Infomaniak
 on:
   workflow_dispatch:
+  push:
+    branches: ['deploy/infomaniak-v1.1.1']
 
 permissions:
   contents: read
@@ -11,12 +13,15 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/deploy/infomaniak-v1.1.1'
     runs-on: ubuntu-24.04
     environment:
       name: infomaniak
       url: https://intrawallet.nova-studios.ch
     env:
       APP_URL: https://intrawallet.nova-studios.ch
+      PREVIOUS_INDEX_SHA256: 086ba7e0c8634ac085fce152eab78e46054dc34c451d97f6a97fe1cb1644fbbf
+      PREVIOUS_SW_SHA256: 1ec79a7a92c5060654317a2e2ea081bb711a253a09d7bc61ce80de5883454a60
       INFOMANIAK_WEB_ROOT: ${{ vars.INFOMANIAK_WEB_ROOT }}
     steps:
       - name: Vérifier les réglages FTP
@@ -34,6 +39,11 @@ jobs:
           done
           exit "$missing"
       - uses: actions/checkout@v4
+      - name: Vérifier que seuls les fichiers de déploiement diffèrent du tag
+        run: |
+          git fetch --no-tags origin refs/tags/v1.1.1
+          [ "$(git rev-parse FETCH_HEAD^{commit})" = '2606e038bad7933e9ffdb660a53f6101980a6dfa' ]
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/infomaniak.yml' ':!deploy/infomaniak/deploy_guarded.py'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -54,13 +64,4 @@ jobs:
           INFOMANIAK_HOST: ${{ secrets.FTP_SERVER || vars.INFOMANIAK_HOST }}
           INFOMANIAK_USER: ${{ secrets.FTP_USERNAME || vars.INFOMANIAK_USER }}
           INFOMANIAK_FTP_PASSWORD: ${{ secrets.FTP_PASSWORD || secrets.INFOMANIAK_FTP_PASSWORD }}
-        run: python3 deploy/infomaniak/upload.py
-      - name: Vérifier HTTPS et les routes après déploiement
-        run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --max-time 15 "$APP_URL/" -o /tmp/intrawallet-live.html
-          cmp dist/index.html /tmp/intrawallet-live.html
-          curl --fail --silent --show-error --max-time 15 "$APP_URL/sw.js" -o /tmp/intrawallet-live-sw.js
-          cmp dist/sw.js /tmp/intrawallet-live-sw.js
-          status=$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' "$APP_URL/market/eodhd/eod/LLY.US")
-          [[ "$status" == 400 ]]
+        run: python3 deploy/infomaniak/deploy_guarded.py
