@@ -96,7 +96,7 @@ export function AnalyticsView({ holdings, history, display, individualHistory }:
       <div className="filter-bar"><label>Catégorie historique<select value={historyCategory} onChange={event => setHistoryCategory(event.target.value as Category)}>
         {categoryEntries.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <PeriodButtons range={range} choose={setRange} minimumDays={7} /></div>
-      <DailyChart key={range + '/' + historyCategory} connectGaps points={series} label="Évolution du poids de la catégorie" format={shareLabel}
+      <DailyChart key={range + '/' + historyCategory} connectGaps stepDays points={series} label="Évolution du poids de la catégorie" format={shareLabel}
         empty="Des relevés complets sont nécessaires pour calculer le poids historique." />
       {hasCarried && <p className="hint">Marchés fermés : les points creux reprennent la dernière répartition connue. Cette fermeture concerne les actions et ETF.</p>}
     </section>

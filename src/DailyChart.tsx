@@ -64,20 +64,23 @@ export function PeriodButtons({ range, choose, minimumDays = 1 }: { range: numbe
   </label></>
 }
 
-export default function DailyChart({ points, label, format, empty, connectGaps = false }: {
+export default function DailyChart({ points, label, format, empty, connectGaps = false, stepDays = false }: {
   points: ChartPoint[]
   label: string
   format: (value: Decimal) => string
   empty: string
   connectGaps?: boolean
+  stepDays?: boolean
 }) {
   const fillId = useId()
   const [selectedTime, setSelectedTime] = useState<number>()
-  const values = points.flatMap(point => point.value === null ? [] : [point.value])
+  const readings = points.filter(point => point.value !== null)
+  const values = readings.map(point => point.value!)
   const first = points[0]
   const last = points.at(-1)
-  const active = points.find(point => timeOf(point) === selectedTime && point.value !== null)
-    ?? [...points].reverse().find(point => point.value !== null)
+  const selectedIndex = readings.findIndex(point => timeOf(point) === selectedTime)
+  const activeIndex = selectedIndex < 0 ? readings.length - 1 : selectedIndex
+  const active = readings[activeIndex]
   if (!values.length || !active || !first || !last) return <p className="history-empty">{empty}</p>
   if (values.length === 1) return <div className="history-empty single-reading">
     <strong>{format(active.value!)}</strong>
@@ -167,6 +170,13 @@ export default function DailyChart({ points, label, format, empty, connectGaps =
         <title>{labelOf(item.point) + ' · ' + format(item.point.value!) + (item.point.detail ? ' · ' + item.point.detail : '')}</title></circle>)}
     </svg></div>
     <div className="history-axis"><span>{labelOf(first)}</span><span>{first !== last && labelOf(last)}</span></div>
+    {stepDays && <div className="chart-day-navigation" role="group" aria-label="Parcourir les dates du graphique">
+      <button type="button" className="icon-button" aria-label="Point précédent" disabled={activeIndex === 0}
+        onClick={() => setSelectedTime(timeOf(readings[activeIndex - 1]))}>‹</button>
+      <span className="sr-only" aria-live="polite">{labelOf(active)} · {format(active.value!)}{active.detail ? ' · ' + active.detail : ''}</span>
+      <button type="button" className="icon-button" aria-label="Point suivant" disabled={activeIndex === readings.length - 1}
+        onClick={() => setSelectedTime(timeOf(readings[activeIndex + 1]))}>›</button>
+    </div>}
     {hasGaps && <p className="hint">Aucun relevé intermédiaire sur certains intervalles.</p>}
   </>
 }

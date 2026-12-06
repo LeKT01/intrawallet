@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+test.use({ hasTouch: true })
+
 test('Analyses signale les points repris le week-end sans combler un jour ouvré manquant', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.clock.setFixedTime(new Date('2026-11-18T10:05:00Z'))
@@ -43,6 +45,14 @@ test('Analyses signale les points repris le week-end sans combler un jour ouvré
   await expect(panel.locator('circle.chart-hourly-carry').filter({ has: page.locator('title', { hasText: '14 nov. 2026' }) })).toHaveCount(1)
   await expect(panel.locator('circle.chart-hourly-carry').filter({ has: page.locator('title', { hasText: '15 nov. 2026' }) })).toHaveCount(1)
   await expect(panel.locator('circle').filter({ has: page.locator('title', { hasText: '16 nov. 2026' }) })).toHaveCount(0)
+  await panel.locator('circle.chart-hourly-carry').filter({ has: page.locator('title', { hasText: '14 nov. 2026' }) }).tap()
+  const readout = panel.locator('.history-readout')
+  await expect(readout).toContainText('14 nov. 2026')
+  await expect(readout).toContainText('Marchés fermés')
+  await expect(readout.locator('strong')).toHaveText('100%')
+  await panel.getByRole('button', { name: 'Point suivant' }).tap()
+  await expect(readout).toContainText('15 nov. 2026')
+  await expect(readout.locator('strong')).toHaveText('100%')
 })
 
 test('Analyses garde les mêmes règles de lecture avec chaque période et catégorie, malgré les filtres courants', async ({ page }) => {
@@ -93,7 +103,7 @@ test('Analyses garde les mêmes règles de lecture avec chaque période et caté
   const panel = page.locator('section.chart-panel', { has: page.getByRole('heading', { name: 'Évolution de la répartition' }) })
   const dateLabel = new Intl.DateTimeFormat('fr-CH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   const point = (date: string) => panel.locator('circle').filter({
-    has: page.locator('title', { hasText: dateLabel.format(new Date(date + 'T00:00:00Z')) }),
+    has: page.locator('title', { hasText: new RegExp('^' + dateLabel.format(new Date(date + 'T00:00:00Z')) + ' · ') }),
   })
   const ranges = panel.locator('.period-select select')
   await expect(ranges).toBeVisible()
@@ -112,6 +122,24 @@ test('Analyses garde les mêmes règles de lecture avec chaque période et caté
       await expect(point('2026-11-21').locator('title')).toContainText('Marchés fermés')
       await expect(point('2026-11-21')).toHaveClass(/chart-hourly-carry/)
       await expect(point('2026-11-22')).toHaveClass(/chart-hourly-carry/)
+      const readout = panel.locator('.history-readout')
+      const previous = panel.getByRole('button', { name: 'Point précédent' })
+      const next = panel.getByRole('button', { name: 'Point suivant' })
+      await expect(readout).toContainText('22 nov. 2026')
+      const friday = (await point('2026-11-20').locator('title').textContent())!.split(' · ')[1]
+      await previous.click()
+      await expect(readout).toContainText('21 nov. 2026')
+      await expect(readout).toContainText('Marchés fermés')
+      await expect(readout.locator('strong')).toHaveText(friday)
+      await previous.click()
+      await expect(readout).toContainText('20 nov. 2026')
+      await expect(readout).not.toContainText('Marchés fermés')
+      await next.click()
+      await expect(readout).toContainText('21 nov. 2026')
+      if (index >= 1) {
+        await expect(point('2026-11-07').locator('title')).toContainText('dernière répartition connue')
+        await expect(point('2026-11-08').locator('title')).toContainText('dernière répartition connue')
+      }
     }
   }
 

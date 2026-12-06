@@ -71,6 +71,7 @@ export interface HistoryPoint {
   closedMarketCarry?: boolean
   usesClosedMarketPrices?: boolean
   hasEquityHoldings?: boolean
+  equityVenues?: readonly string[]
   usedOlderPrices?: boolean
   usesNonMarketPrices?: boolean
   transferFees?: Decimal
@@ -182,11 +183,11 @@ export function replay(data: PortfolioData, historical: Mark[] = [],
     let usedOlderPrices = false
     let usesNonMarketPrices = false
     let usesClosedMarketPrices = false
-    let hasEquityHoldings = false
+    const equityVenues = new Set<string>()
     const allocation: Partial<Record<Category, Decimal>> = {}
     for (const pool of pools.values()) {
       for (const bucket of pool) {
-        if (bucket.asset.category !== 'crypto') hasEquityHoldings = true
+        if (bucket.asset.category !== 'crypto') equityVenues.add(venueFor(bucket.asset) ?? '')
         const mark = markFor(bucket)
         if (!mark || mark.price === null) {
           complete = false
@@ -217,7 +218,7 @@ export function replay(data: PortfolioData, historical: Mark[] = [],
     if (closedMarketCarry && (!complete || !pools.size)) return
     const flows = unknownFlows || pendingOpenings.size > 0 ? null : netFlows
     const point = { date, at, value: complete ? value : null, usedOlderPrices, usesNonMarketPrices, ...(closedMarketCarry ? { closedMarketCarry: true } : {}),
-      ...(usesClosedMarketPrices ? { usesClosedMarketPrices: true } : {}), hasEquityHoldings, transferFees, allocation: complete ? allocation : undefined,
+      ...(usesClosedMarketPrices ? { usesClosedMarketPrices: true } : {}), hasEquityHoldings: equityVenues.size > 0, equityVenues: [...equityVenues], transferFees, allocation: complete ? allocation : undefined,
       netFlows: flows, result: complete && flows ? value.minus(flows).minus(transferFees) : null }
     if (endOfDay) history.set(date, point)
     if (!closedMarketCarry && !historical.length && at >= intradayStart) {

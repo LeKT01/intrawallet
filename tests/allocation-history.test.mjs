@@ -20,6 +20,7 @@ test('les week-ends reprennent la dernière répartition sans combler les jours 
   assert.deepEqual(chart.map(p => [p.date, p.value?.toFixed() ?? null, p.carried]), [
     ['2026-11-13', '0.7', false], ['2026-11-14', '0.7', true], ['2026-11-15', '0.7', true],
     ['2026-11-16', null, false], ['2026-11-19', '0.55', false],
+    ['2026-11-21', '0.55', true], ['2026-11-22', '0.55', true],
   ])
   assert.match(chart[1].detail, /Marchés.*fermés.*dernière répartition/)
   assert.equal(history[1].value, null)
@@ -129,12 +130,17 @@ test('un week-end après une séance incomplète reprend le dernier relevé dat�
   }
 })
 
-test('les semaines sans relevé et les changements vers une allocation inconnue restent sans valeur', () => {
+test('les fermetures distantes restent lisibles sans remplir les jours ouverts ni réutiliser une allocation invalidée', () => {
   const initial = point('2026-11-02', { stock: 20, crypto: 80 })
   const later = point('2026-11-17', { stock: 20, crypto: 80 })
   const chart = allocationChartPoints([initial, later], 'crypto', '2026-11-17')
   assert.ok(chart.some(p => p.date === '2026-11-07' && p.carried))
-  assert.ok(!chart.some(p => ['2026-11-14', '2026-11-15'].includes(p.date)))
+  for (const date of ['2026-11-14', '2026-11-15']) {
+    const closedDay = chart.find(p => p.date === date)
+    assert.equal(closedDay?.value.toFixed(), '0.8')
+    assert.match(closedDay.detail, /02\.11\.26/)
+  }
+  assert.ok(!chart.some(p => ['2026-11-13', '2026-11-16'].includes(p.date)))
   const transition = allocationChartPoints([
     initial,
     point('2026-11-05', null, { hasEquityHoldings: false }),
@@ -142,4 +148,20 @@ test('les semaines sans relevé et les changements vers une allocation inconnue 
     later,
   ], 'crypto', '2026-11-17')
   assert.ok(!transition.some(p => p.carried))
+})
+
+
+test('chaque date de fermeture consécutive reprend le relevé daté, même séparée par une séance non renseignée', () => {
+  const before = point('2026-12-15', { stock: 20, crypto: 80 }, { equityVenues: ['SW'] })
+  const after = point('2026-12-28', { stock: 30, crypto: 70 }, { equityVenues: ['SW'] })
+  const dates = ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']
+  for (const history of [[before], [before, after]]) {
+    const chart = allocationChartPoints(history, 'stock', '2026-12-28')
+    assert.deepEqual(chart.filter(p => dates.includes(p.date)).map(p => [p.date, p.value.toFixed()]), dates.map(date => [date, '0.2']))
+    assert.ok(chart.filter(p => dates.includes(p.date)).every(p => /Marchés fermés.*15\.12\.26/.test(p.detail)))
+    assert.ok(!chart.some(p => p.date === '2026-12-23'))
+  }
+  const mixed = allocationChartPoints([{ ...before, equityVenues: ['SW', 'US'] }, after], 'stock', '2026-12-28')
+  assert.ok(!mixed.some(p => p.date === '2026-12-24')) // SIX fermée, séance écourtée aux États-Unis.
+  assert.ok(mixed.some(p => p.date === '2026-12-25'))
 })

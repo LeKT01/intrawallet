@@ -18,47 +18,54 @@ export function allocationChartPoints(history: readonly HistoryPoint[], category
     // complete mix, but a recorded transition to crypto-only explicitly prevents carrying.
     weekendEligible: point.hasEquityHoldings ?? (point.allocation
       ? Boolean(point.allocation.stock?.gt(0) || point.allocation.etf?.gt(0)) : undefined),
+    equityVenues: point.equityVenues,
     carried: Boolean(point.closedMarketCarry),
     detail: point.closedMarketCarry ? closedMarketDetail
       : point.usesClosedMarketPrices ? 'Marchés fermés · dernières cotations des actions et ETF incluses'
       : point.reconstructed ? 'Reconstitution' : point.usedOlderPrices ? 'Cours antérieurs inclus' : undefined,
   }))
   type Point = (typeof observed)[number]
-  const graph: Omit<Point, 'weekendEligible'>[] = []
+  const graph: Omit<Point, 'weekendEligible' | 'equityVenues'>[] = []
   let lastComplete: Point | undefined
   let equityHeld = false
+  let venues: readonly string[] = []
 
   function add(date: string, point?: Point) {
     if (point?.weekendEligible !== undefined && point.weekendEligible !== equityHeld) {
-      // A recorded change of holding mix invalidates an incomplete fallback.
+      // Do not reuse an old allocation across an observed transition in or out of equities.
       lastComplete = undefined
       equityHeld = point.weekendEligible
+      venues = []
     }
-    if (point?.value != null) lastComplete = point
-    if (point?.value == null && equityHeld && lastComplete?.weekendEligible && marketClosedDay('', date)
-      && lastComplete.date >= daysBefore(date, 7)) {
+    if (point?.equityVenues !== undefined) venues = point.equityVenues
+    const closed = equityHeld && (marketClosedDay('', date)
+      || (venues.length > 0 && venues.every(venue => marketClosedDay(venue, date))))
+    if (point?.value != null) {
+      // Only ledger readings, not display-only placeholders, can become anchors.
+      lastComplete = point
+      const { weekendEligible: _weekendEligible, equityVenues: _equityVenues, ...entry } = point
+      graph.push(closed && !point.detail?.startsWith('Marchés fermés')
+        ? { ...entry, detail: ['Marchés fermés', point.detail].filter(Boolean).join(' · ') }
+        : entry)
+    } else if (closed && lastComplete?.value != null) {
       graph.push({ date, value: lastComplete.value, carried: true, detail: carriedAllocationDetail
         + ' du ' + anchorDate.format(new Date(lastComplete.date + 'T00:00:00Z')) })
     } else if (point) {
-      const { weekendEligible: _weekendEligible, ...entry } = point
+      const { weekendEligible: _weekendEligible, equityVenues: _equityVenues, ...entry } = point
       graph.push(entry)
     }
   }
 
-  for (const [index, point] of observed.entries()) {
-    const previous = observed[index - 1]
-    if (previous && lastComplete) {
-      // A missing trading day must not hide the next weekend, but don't extrapolate
-      // across weeks without data. Backtrack only as far as the latest trusted anchor.
-      for (let date = daysBefore(previous.date, -1);
-        date < point.date && date <= daysBefore(lastComplete.date, -7); date = daysBefore(date, -1)) add(date)
+  let previous: Point | undefined
+  for (const point of observed) {
+    if (previous && lastComplete && equityHeld) {
+      for (let date = daysBefore(previous.date, -1); date < point.date; date = daysBefore(date, -1)) add(date)
     }
     add(point.date, point)
+    previous = point
   }
-  const last = observed.at(-1)
-  if (last) {
-    // Beyond the last observation, only complete the closure already in progress.
-    for (let date = daysBefore(last.date, -1); date <= today && marketClosedDay('', date); date = daysBefore(date, -1)) add(date)
+  if (previous && lastComplete && equityHeld) {
+    for (let date = daysBefore(previous.date, -1); date <= today; date = daysBefore(date, -1)) add(date)
   }
   return graph
 }
