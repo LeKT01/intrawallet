@@ -51,7 +51,7 @@ Depuis la fiche d’un actif, **Enregistrer une vente** ouvre une saisie de vent
 - La courbe 24 h du portefeuille repose sur ses relevés locaux. Dans le détail d’une crypto, CoinGecko peut aussi fournir ses observations intrajournalières. Les actions et ETF utilisent leurs clôtures et les relevés disponibles, sans granularité intrajournalière garantie. La courbe d’un titre utilise ses cours bruts. Le journal ne corrige pas automatiquement les splits, dividendes ni autres opérations sur titres.
 - Le taux de référence courant sert aux valorisations actuelles des cours étrangers lorsque disponible. Les courbes utilisent les taux historiques de chaque date. La performance calculée en CHF est convertie dans la devise d’affichage. Les historiques téléchargés sont mis en cache localement.
 
-- Dans **Analyses**, un point creux reprend la dernière répartition connue si une fermeture a laissé un jour sans observation complète. Les cotations réellement enregistrées le week-end restent prioritaires. Des pointillés entre deux relevés signalent une période sans données, sans ajouter de valeur pour cette période. Les filtres de la composition actuelle ne modifient pas le périmètre historique.
+- Dans **Analyses**, un point creux reprend la dernière répartition connue si une fermeture a laissé un jour sans observation complète. Les cotations réellement enregistrées le week-end restent prioritaires. Comme à l’accueil, le trait plein relie les relevés connus sans créer de nouvelle valeur pour les jours manquants. Les filtres de la composition actuelle ne modifient pas le périmètre historique.
 
 ## Exporter et restaurer
 

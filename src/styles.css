@@ -265,7 +265,6 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .history-chart line { stroke: var(--chart-grid); stroke-width: 1; }
 .history-chart .chart-crosshair { stroke: currentColor; stroke-width: 1.2; stroke-dasharray: 4 4; }
 .chart-line, .chart-glow { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.history-chart .chart-gap-bridge { stroke: currentColor; stroke-width: 1.5; stroke-dasharray: 4 4; opacity: .65; vector-effect: non-scaling-stroke; }
 .chart-glow { stroke-width: 7; opacity: .12; pointer-events: none; }
 .history-chart .active-point { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 45%, transparent)); }
 .history-chart circle { fill: currentColor; stroke: var(--surface); stroke-width: 1.4; cursor: crosshair; }

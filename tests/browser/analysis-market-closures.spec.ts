@@ -107,7 +107,9 @@ test('Analyses garde les mêmes règles de lecture avec chaque période et caté
       await expect(point(oldest)).toHaveCount(1)
       if (index < options.length - 1) await expect(point(dates[4 - index])).toHaveCount(0)
       await expect(point('2026-11-19')).toHaveCount(0)
-      await expect(panel.locator('.chart-gap-bridge').first()).toHaveAttribute('aria-label', /Aucun relevé intermédiaire/)
+      await expect(panel.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+$/)
+      await expect(panel.locator('.chart-gap-bridge')).toHaveCount(0)
+      await expect(point('2026-11-21').locator('title')).toContainText('Marchés fermés')
       await expect(point('2026-11-21')).toHaveClass(/chart-hourly-carry/)
       await expect(point('2026-11-22')).toHaveClass(/chart-hourly-carry/)
     }
@@ -125,7 +127,9 @@ test('Analyses garde les mêmes règles de lecture avec chaque période et caté
       await expect(panel.getByLabel('Catégorie historique')).toHaveValue('crypto')
       await expect(point('2026-11-21')).toHaveClass(/chart-hourly-carry/)
       await expect(point('2026-11-19')).toHaveCount(0)
-      await expect(panel.locator('.chart-gap-bridge').first()).toHaveAttribute('aria-label', /Aucun relevé intermédiaire/)
+      await expect(panel.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+$/)
+      await expect(panel.locator('.chart-gap-bridge')).toHaveCount(0)
+      await expect(point('2026-11-21').locator('title')).toContainText('Marchés fermés')
     }
   }
 })

@@ -64,13 +64,12 @@ export function PeriodButtons({ range, choose, minimumDays = 1 }: { range: numbe
   </label></>
 }
 
-export default function DailyChart({ points, label, format, empty, connectGaps = false, dashedGaps = false }: {
+export default function DailyChart({ points, label, format, empty, connectGaps = false }: {
   points: ChartPoint[]
   label: string
   format: (value: Decimal) => string
   empty: string
   connectGaps?: boolean
-  dashedGaps?: boolean
 }) {
   const fillId = useId()
   const [selectedTime, setSelectedTime] = useState<number>()
@@ -113,14 +112,9 @@ export default function DailyChart({ points, label, format, empty, connectGaps =
     }, 'M' + start.x.toFixed(2) + ' ' + start.y.toFixed(2))
   })
 
-  const hasGaps = segments.length > 1
-  const bridges = dashedGaps ? segments.slice(1).map((segment, index) => {
-    const from = segments[index].at(-1)!
-    const to = segment[0]
-    return { from, to, label: 'Aucun relevé intermédiaire entre le ' + labelOf(from.point) + ' et le ' + labelOf(to.point) }
-  }) : []
+  const hasGaps = connectGaps && segments.length > 1
   // Join the existing endpoints without adding selectable readings.
-  const traces = connectGaps && hasGaps ? [{
+  const traces = hasGaps ? [{
     path: paths.map((path, index) => index === 0 ? path : 'L' + path.slice(1)).join(' '),
     start: segments[0][0].x,
     end: segments.at(-1)!.at(-1)!.x,
@@ -156,8 +150,6 @@ export default function DailyChart({ points, label, format, empty, connectGaps =
       {traces.map(({ path, start, end, hasArea }, index) => hasArea
         ? <path className="chart-area" key={index} d={path + ' L' + end + ' 150 L' + start + ' 150 Z'} style={{ fill: 'url(#' + fillId + ')' }} />
         : null)}
-      {bridges.map(({ from, to, label }) => <line key={timeOf(to.point)} className="chart-gap-bridge"
-        x1={from.x} x2={to.x} y1={from.y} y2={to.y} role="img" aria-label={label}><title>{label}</title></line>)}
       <path d={line} className="chart-glow" aria-hidden="true" />
       <path d={line} className="chart-line" />
       {activeCoord && <line className="chart-crosshair" x1={activeCoord.x}
@@ -175,8 +167,6 @@ export default function DailyChart({ points, label, format, empty, connectGaps =
         <title>{labelOf(item.point) + ' · ' + format(item.point.value!) + (item.point.detail ? ' · ' + item.point.detail : '')}</title></circle>)}
     </svg></div>
     <div className="history-axis"><span>{labelOf(first)}</span><span>{first !== last && labelOf(last)}</span></div>
-    {hasGaps && (connectGaps || dashedGaps) && <p className="hint">{dashedGaps
-      ? "Les pointillés relient les points de part et d’autre d’une période sans relevé."
-      : "Aucun relevé intermédiaire sur certains intervalles."}</p>}
+    {hasGaps && <p className="hint">Aucun relevé intermédiaire sur certains intervalles.</p>}
   </>
 }

@@ -6,7 +6,7 @@ import type { Category } from './portfolio.ts'
 
 const closedMarketDetail = 'Marchés fermés · dernières clôtures'
 const anchorDate = new Intl.DateTimeFormat('fr-CH', { dateStyle: 'short', timeZone: 'UTC' })
-const carriedAllocationDetail = 'Marchés actions et ETF fermés · dernière répartition connue'
+const carriedAllocationDetail = 'Marchés fermés · dernière répartition connue'
 
 /** Build daily percentages; a hollow point repeats a full snapshot, never a new crypto quote. */
 export function allocationChartPoints(history: readonly HistoryPoint[], category: Category, today = dayKey(Date.now())) {
