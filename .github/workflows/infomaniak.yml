@@ -46,7 +46,9 @@ jobs:
       - name: Vérifier le relais PHP et préparer les fichiers
         run: |
           php -l deploy/infomaniak/market.php
-          cp deploy/infomaniak/market.php deploy/infomaniak/.htaccess dist/
+          php -l deploy/infomaniak/market-rate-limit.php
+          php tests/market-rate-limit.php
+          cp deploy/infomaniak/market.php deploy/infomaniak/market-rate-limit.php deploy/infomaniak/.htaccess dist/
       - name: Transférer les fichiers en FTPES
         env:
           INFOMANIAK_HOST: ${{ secrets.FTP_SERVER || vars.INFOMANIAK_HOST }}

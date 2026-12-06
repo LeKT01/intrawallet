@@ -1,7 +1,10 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
+import { withContentSecurityPolicy } from './content-security.mjs'
 
 const output = new URL('../dist/', import.meta.url)
+const index = new URL('index.html', output)
+await writeFile(index, withContentSecurityPolicy(await readFile(index, 'utf8'), process.env.VITE_MARKET_RELAY_URL))
 const files = ['index.html', 'manifest.webmanifest', ...await readdir(new URL('assets/', output)).then(names => names.map(name => 'assets/' + name)),
   ...await readdir(new URL('app-icons/', output)).then(names => names.map(name => 'app-icons/' + name))].sort()
 const hash = createHash('sha256')

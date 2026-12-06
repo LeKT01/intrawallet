@@ -16,6 +16,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: php tests/market-rate-limit.php
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
