@@ -573,7 +573,7 @@ export default function App() {
         await saveInvestmentGroup({ ...group, positions: [...group.positions.filter(item => item.id !== position.id), position] }, group, quote)
       }} />}
     {groupTrade && <OperationForm current={groupTrade.operation} initialAsset={groupTrade.asset} fixedPlatform={groupTrade.group.platform}
-      data={groupLedger(groupTrade.group, data.marks)} platforms={platforms} marketKey={demoMode ? undefined : quoteKey.eodhd}
+      data={groupLedger(groupTrade.group, data.marks)} cachedRateToCHF={rateToCHF} platforms={platforms} marketKey={demoMode ? undefined : quoteKey.eodhd}
       onClose={() => setGroupTrade(null)} onSave={async operation => {
         const { group } = groupTrade
         await saveInvestmentGroup({ ...group, operations: [...group.operations.filter(item => item.id !== operation.id), operation] }, group)
@@ -589,7 +589,7 @@ export default function App() {
       onConfigure={() => { setEditor(null); navigate('data') }} onClose={() => setEditor(null)}
       onSave={async (position, quote) => { await savePosition(position, editor !== 'new', quote); setMessage('Position enregistrée.') }} />}
     {tradeEditor !== null && <OperationForm current={tradeEditor === 'new' ? null : tradeEditor} initialAsset={tradeAsset}
-      saleQuantity={tradeSale?.quantity} fixedPlatform={tradeSale?.platform}
+      saleQuantity={tradeSale?.quantity} fixedPlatform={tradeSale?.platform} cachedRateToCHF={rateToCHF}
       data={data} platforms={platforms} marketKey={demoMode ? undefined : quoteKey.eodhd} cryptoKey={demoMode ? undefined : quoteKey.coingecko} onClose={() => setTradeEditor(null)}
       onSave={async operation => { await saveOperation(operation, tradeEditor !== 'new'); setMessage(tradeSale ? 'Vente enregistrée.' : 'Transaction enregistrée.') }} />}
     {toDelete && <ConfirmDialog title="Supprimer cette entrée ?" description={`L’entrée de ${toDelete.name} sera retirée du journal.`}

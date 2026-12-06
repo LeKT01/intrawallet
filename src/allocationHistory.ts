@@ -1,10 +1,11 @@
 import { Decimal } from 'decimal.js'
-import { dayKey } from './currency.ts'
+import { dayKey, daysBefore } from './currency.ts'
 import type { HistoryPoint } from './ledger.ts'
-import { carryWeekendChartPoints, weekendCarryLabel } from './marketCalendar.ts'
+import { marketClosedDay } from './marketCalendar.ts'
 import type { Category } from './portfolio.ts'
 
 const closedMarketDetail = 'Marchés fermés · dernières clôtures'
+const anchorDate = new Intl.DateTimeFormat('fr-CH', { dateStyle: 'short', timeZone: 'UTC' })
 const carriedAllocationDetail = 'Marchés actions et ETF fermés · dernière répartition connue'
 
 /** Build daily percentages; a hollow point repeats a full snapshot, never a new crypto quote. */
@@ -22,7 +23,42 @@ export function allocationChartPoints(history: readonly HistoryPoint[], category
       : point.usesClosedMarketPrices ? 'Marchés fermés · dernières cotations des actions et ETF incluses'
       : point.reconstructed ? 'Reconstitution' : point.usedOlderPrices ? 'Cours antérieurs inclus' : undefined,
   }))
-  return carryWeekendChartPoints(observed, today, (point, missing) => point.weekendEligible === true && missing?.weekendEligible !== false)
-    .map(({ weekendEligible: _weekendEligible, ...point }) => point.detail === weekendCarryLabel
-      ? { ...point, carried: true, detail: carriedAllocationDetail } : point)
+  type Point = (typeof observed)[number]
+  const graph: Omit<Point, 'weekendEligible'>[] = []
+  let lastComplete: Point | undefined
+  let equityHeld = false
+
+  function add(date: string, point?: Point) {
+    if (point?.weekendEligible !== undefined && point.weekendEligible !== equityHeld) {
+      // A recorded change of holding mix invalidates an incomplete fallback.
+      lastComplete = undefined
+      equityHeld = point.weekendEligible
+    }
+    if (point?.value != null) lastComplete = point
+    if (point?.value == null && equityHeld && lastComplete?.weekendEligible && marketClosedDay('', date)
+      && lastComplete.date >= daysBefore(date, 7)) {
+      graph.push({ date, value: lastComplete.value, carried: true, detail: carriedAllocationDetail
+        + ' du ' + anchorDate.format(new Date(lastComplete.date + 'T00:00:00Z')) })
+    } else if (point) {
+      const { weekendEligible: _weekendEligible, ...entry } = point
+      graph.push(entry)
+    }
+  }
+
+  for (const [index, point] of observed.entries()) {
+    const previous = observed[index - 1]
+    if (previous && lastComplete) {
+      // A missing trading day must not hide the next weekend, but don't extrapolate
+      // across weeks without data. Backtrack only as far as the latest trusted anchor.
+      for (let date = daysBefore(previous.date, -1);
+        date < point.date && date <= daysBefore(lastComplete.date, -7); date = daysBefore(date, -1)) add(date)
+    }
+    add(point.date, point)
+  }
+  const last = observed.at(-1)
+  if (last) {
+    // Beyond the last observation, only complete the closure already in progress.
+    for (let date = daysBefore(last.date, -1); date <= today && marketClosedDay('', date); date = daysBefore(date, -1)) add(date)
+  }
+  return graph
 }

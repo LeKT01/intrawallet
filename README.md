@@ -42,7 +42,7 @@ En mode automatique, le moteur vérifie les cours à l’ouverture, au rechargem
 
 La vue d’ensemble présente la valorisation, le résultat sur la période, la composition et les positions principales. Le **Portefeuille** propose des filtres et ouvre une fiche par actif. **Transactions** permet de filtrer, modifier ou supprimer les mouvements enregistrés. **Analyses** présente la concentration, les poids, les gains latents et l’évolution du poids par catégorie. **Plateformes** permet de créer un établissement ou de renommer ses occurrences dans les positions et transactions. **Paramètres** regroupe le thème, la devise, le mode d’actualisation, les sources et les sauvegardes.
 
-Depuis la fiche d’un actif, **Enregistrer une vente** ouvre une saisie de vente locale, préremplie avec l’actif et la plateforme. Saisis uniquement une vente déjà effectuée chez ton courtier : IntraWallet ne passe aucun ordre. Après enregistrement, la vente apparaît dans **Transactions** et la quantité suivie est mise à jour.
+Depuis la fiche d’un actif, **Enregistrer une vente** ouvre une saisie de vente locale, préremplie avec l’actif et la plateforme. Saisis uniquement une vente déjà effectuée chez ton courtier : IntraWallet ne passe aucun ordre. Lorsque le dernier cours de marché et la devise le permettent, la saisie affiche le brut et le net estimés pour la quantité et les frais saisis. Renseigne séparément le montant réellement reçu avant frais. Après enregistrement, la vente apparaît dans **Transactions** et la quantité suivie est mise à jour.
 
 ## Valorisation et historique
 
@@ -51,7 +51,7 @@ Depuis la fiche d’un actif, **Enregistrer une vente** ouvre une saisie de vent
 - La courbe 24 h du portefeuille repose sur ses relevés locaux. Dans le détail d’une crypto, CoinGecko peut aussi fournir ses observations intrajournalières. Les actions et ETF utilisent leurs clôtures et les relevés disponibles, sans granularité intrajournalière garantie. La courbe d’un titre utilise ses cours bruts. Le journal ne corrige pas automatiquement les splits, dividendes ni autres opérations sur titres.
 - Le taux de référence courant sert aux valorisations actuelles des cours étrangers lorsque disponible. Les courbes utilisent les taux historiques de chaque date. La performance calculée en CHF est convertie dans la devise d’affichage. Les historiques téléchargés sont mis en cache localement.
 
-- Dans **Analyses**, un point creux reprend la dernière répartition connue si une fermeture a laissé un jour sans observation complète. Les cotations réellement enregistrées le week-end restent prioritaires. Un jour de séance sans données suffisantes reste une lacune.
+- Dans **Analyses**, un point creux reprend la dernière répartition connue si une fermeture a laissé un jour sans observation complète. Les cotations réellement enregistrées le week-end restent prioritaires. Des pointillés entre deux relevés signalent une période sans données, sans ajouter de valeur pour cette période. Les filtres de la composition actuelle ne modifient pas le périmètre historique.
 
 ## Exporter et restaurer
 

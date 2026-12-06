@@ -44,3 +44,88 @@ test('Analyses signale les points repris le week-end sans combler un jour ouvré
   await expect(panel.locator('circle.chart-hourly-carry').filter({ has: page.locator('title', { hasText: '15 nov. 2026' }) })).toHaveCount(1)
   await expect(panel.locator('circle').filter({ has: page.locator('title', { hasText: '16 nov. 2026' }) })).toHaveCount(0)
 })
+
+test('Analyses garde les mêmes règles de lecture avec chaque période et catégorie, malgré les filtres courants', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date('2026-11-22T12:00:00Z'))
+  await page.addInitScript(() => localStorage.setItem('portefeuille.auto-refresh', 'off'))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Ajoute ton premier investissement' })).toBeVisible()
+
+  const dates = ['2025-08-12', '2026-02-02', '2026-06-10', '2026-09-15', '2026-10-28', '2026-11-16', '2026-11-18', '2026-11-20']
+  await page.evaluate(async dates => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('portefeuille-local')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(['positions', 'marks'], 'readwrite')
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+        const kinds = ['stock', 'etf', 'crypto'] as const
+        for (const [j, category] of kinds.entries()) {
+          const reference = 'MANUAL:ANALYSIS-' + j
+          tx.objectStore('positions').put({
+            id: 'analysis-matrix-' + j, category, reference, name: 'Actif fictif ' + j,
+            platform: j === 2 ? 'Plateforme B' : 'Plateforme A',
+            createdAt: Date.parse('2025-07-01T12:00:00Z'), quantity: '1',
+            valuation: null, cost: { kind: 'exact', amount: '100' },
+          })
+          for (const [i, date] of dates.entries()) {
+            const at = Date.parse(date + 'T16:00:00Z')
+            tx.objectStore('marks').put({
+              id: 'analysis-matrix-quote-' + j + '-' + i, kind: 'market',
+              target: category + '/' + reference, price: String(100 + 20 * j + i * (j + 1)),
+              at, sourceAt: at, source: 'Cours fictif',
+            })
+          }
+        }
+      })
+    } finally {
+      db.close()
+    }
+  }, dates)
+
+  await page.goto('/#analytics')
+  await page.reload()
+  const panel = page.locator('section.chart-panel', { has: page.getByRole('heading', { name: 'Évolution de la répartition' }) })
+  const dateLabel = new Intl.DateTimeFormat('fr-CH', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const point = (date: string) => panel.locator('circle').filter({
+    has: page.locator('title', { hasText: dateLabel.format(new Date(date + 'T00:00:00Z')) }),
+  })
+  const ranges = panel.locator('.period-select select')
+  await expect(ranges).toBeVisible()
+  const options = await ranges.locator('option').evaluateAll(nodes => nodes.map(node => (node as HTMLOptionElement).value))
+  expect(options).toEqual(['7', '30', '90', '183', '365', 'Infinity'])
+  for (const [index, range] of options.entries()) {
+    await ranges.selectOption(range)
+    const oldest = dates[5 - index]
+    for (const category of ['stock', 'etf', 'crypto']) {
+      await panel.getByLabel('Catégorie historique').selectOption(category)
+      await expect(point(oldest)).toHaveCount(1)
+      if (index < options.length - 1) await expect(point(dates[4 - index])).toHaveCount(0)
+      await expect(point('2026-11-19')).toHaveCount(0)
+      await expect(panel.locator('.chart-gap-bridge').first()).toHaveAttribute('aria-label', /Aucun relevé intermédiaire/)
+      await expect(point('2026-11-21')).toHaveClass(/chart-hourly-carry/)
+      await expect(point('2026-11-22')).toHaveClass(/chart-hourly-carry/)
+    }
+  }
+
+  const selection = page.locator('section.table-panel', { has: page.getByRole('heading', { name: 'Composition et concentration' }) })
+  for (const platform of ['', 'plateforme a', 'plateforme b']) {
+    await selection.getByLabel(/^Plateforme/).selectOption(platform)
+    for (const category of ['', 'stock', 'etf', 'crypto']) {
+      await selection.getByLabel(/^Catégorie/).selectOption(category)
+      const expected = [['stock', 'plateforme a'], ['etf', 'plateforme a'], ['crypto', 'plateforme b']]
+        .filter(([type, account]) => (!category || type === category) && (!platform || account === platform)).length
+      const counter = selection.locator('.metric').filter({ hasText: 'Actifs dans la sélection' })
+      await expect(counter.locator('strong')).toHaveText(String(expected))
+      await expect(panel.getByLabel('Catégorie historique')).toHaveValue('crypto')
+      await expect(point('2026-11-21')).toHaveClass(/chart-hourly-carry/)
+      await expect(point('2026-11-19')).toHaveCount(0)
+      await expect(panel.locator('.chart-gap-bridge').first()).toHaveAttribute('aria-label', /Aucun relevé intermédiaire/)
+    }
+  }
+})

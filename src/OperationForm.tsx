@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import AssetPicker, { type AssetInput } from './AssetPicker'
 import { firstTrackingDate, operationNames, quoteTarget, type Operation, type OperationKind, type PortfolioData } from './ledger'
 import { parseAmount, platformKey, quantity as formatQuantity, type Category } from './portfolio'
+import SaleEstimate, { type CachedRate } from './SaleEstimate'
 import { newId, platformName, useModal } from './PositionForm'
 
 function day(time: number) {
@@ -18,6 +19,7 @@ interface Props {
   data: PortfolioData
   fixedPlatform?: string
   saleQuantity?: string
+  cachedRateToCHF?: CachedRate
   platforms: string[]
   marketKey?: string
   cryptoKey?: string
@@ -25,7 +27,7 @@ interface Props {
   onClose: () => void
 }
 
-export default function OperationForm({ current, initialAsset, data, platforms, fixedPlatform, saleQuantity, marketKey, cryptoKey, onSave, onClose }: Props) {
+export default function OperationForm({ current, initialAsset, data, platforms, fixedPlatform, saleQuantity, cachedRateToCHF, marketKey, cryptoKey, onSave, onClose }: Props) {
   const fromHolding = saleQuantity !== undefined
   const { dialog, close } = useModal(onClose)
   const [kind, setKind] = useState<OperationKind>(current?.kind ?? (fromHolding ? 'sell' : 'buy'))
@@ -165,6 +167,7 @@ export default function OperationForm({ current, initialAsset, data, platforms, 
             <input value={feeUnits} inputMode="decimal" maxLength={38} placeholder="0" onChange={event => setFeeUnits(event.target.value)} />
           </label>}
         </div>
+        {kind === 'sell' && asset && <SaleEstimate asset={asset} marks={data.marks} currency={currency} quantity={quantity} fee={fee} rateToCHF={cachedRateToCHF} />}
         <p className="hint">{kind === 'transfer' ? 'Les éventuels frais en unités sont déduits en plus de la quantité reçue.'
           : 'Saisis le montant total pour toutes les unités, dans la devise sélectionnée.'}</p>
       </fieldset>

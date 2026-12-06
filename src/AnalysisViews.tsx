@@ -89,11 +89,14 @@ export function AnalyticsView({ holdings, history, display, individualHistory }:
     <details className="panel analysis-breakdown"><summary>Répartition complète par actif</summary>
       <Allocation rows={assets.map(asset => ({ label: asset.name + ' · ' + asset.reference, amount: asset.amount }))} display={display} />
     </details>
-    <section className="panel chart-panel"><PanelHeading title="Évolution de la répartition" description={individualHistory ? "Poids historique des positions individuelles, sur les dates valorisables." : "Poids historique dans l’ensemble du portefeuille, sur les dates valorisables."} />
+    <section className="panel chart-panel"><PanelHeading title="Évolution de la répartition" description={individualHistory
+      ? "Poids historique des positions individuelles, toutes plateformes confondues."
+      : "Poids historique dans l’ensemble du portefeuille, toutes plateformes confondues."} />
+      <p className="hint">Les filtres de composition ci-dessus ne modifient pas cet historique.</p>
       <div className="filter-bar"><label>Catégorie historique<select value={historyCategory} onChange={event => setHistoryCategory(event.target.value as Category)}>
         {categoryEntries.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <PeriodButtons range={range} choose={setRange} minimumDays={7} /></div>
-      <DailyChart points={series} label="Évolution du poids de la catégorie" format={shareLabel}
+      <DailyChart key={range + '/' + historyCategory} dashedGaps points={series} label="Évolution du poids de la catégorie" format={shareLabel}
         empty="Des relevés complets sont nécessaires pour calculer le poids historique." />
       {hasCarried && <p className="hint">Les points creux reprennent la dernière répartition connue, sans nouveau relevé.</p>}
     </section>

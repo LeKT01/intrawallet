@@ -108,3 +108,38 @@ test('un cours crypto réel de samedi est combiné avec une cotation ETF fiable 
   const noTimestamp = { ...input, marks: [{ ...quote(etf, friday, '100'), source: 'Tradegate · relevé' }, quote(crypto, friday, '100')] }
   assert.equal(replay(noTimestamp, [quote(crypto, saturday, '150')]).history.at(-1).value, null)
 })
+
+test('un week-end après une séance incomplète reprend le dernier relevé daté pour chaque catégorie', () => {
+  const observed = [
+    point('2026-11-12', { stock: 20, etf: 30, crypto: 50 }),
+    point('2026-11-13', null, { hasEquityHoldings: true }),
+    point('2026-11-17', { stock: 40, etf: 30, crypto: 30 }),
+  ]
+  for (const [category, expected] of [['stock', '0.2'], ['etf', '0.3'], ['crypto', '0.5']]) {
+    const view = allocationChartPoints(observed, category, '2026-11-17')
+    for (const date of ['2026-11-14', '2026-11-15']) {
+      const weekend = view.find(p => p.date === date)
+      assert.equal(weekend.value.toFixed(), expected)
+      assert.equal(weekend.carried, true)
+      assert.match(weekend.detail, /12\.11\.26/)
+    }
+    assert.equal(view.find(p => p.date === '2026-11-13').value, null)
+    assert.ok(!view.some(p => p.date === '2026-11-16'))
+    assert.equal(view[0].date, '2026-11-12')
+  }
+})
+
+test('les semaines sans relevé et les changements vers une allocation inconnue restent sans valeur', () => {
+  const initial = point('2026-11-02', { stock: 20, crypto: 80 })
+  const later = point('2026-11-17', { stock: 20, crypto: 80 })
+  const chart = allocationChartPoints([initial, later], 'crypto', '2026-11-17')
+  assert.ok(chart.some(p => p.date === '2026-11-07' && p.carried))
+  assert.ok(!chart.some(p => ['2026-11-14', '2026-11-15'].includes(p.date)))
+  const transition = allocationChartPoints([
+    initial,
+    point('2026-11-05', null, { hasEquityHoldings: false }),
+    point('2026-11-06', null, { hasEquityHoldings: true }),
+    later,
+  ], 'crypto', '2026-11-17')
+  assert.ok(!transition.some(p => p.carried))
+})
