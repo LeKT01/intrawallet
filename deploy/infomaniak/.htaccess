@@ -5,3 +5,14 @@ RewriteRule ^market/(?:six/etf-closings|xetra/nqse|tradegate/vusa|coinmarketcap/
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Content-Security-Policy "frame-ancestors 'none'"
+</IfModule>
+
+<FilesMatch "(?i)^(?:\.env(?:\..*)?|market-rate-limit\.php|portefeuille-.*\.json|.*\.(?:pem|key|jks|keystore|p12|pfx|sqlite3?))$">
+  Require all denied
+</FilesMatch>

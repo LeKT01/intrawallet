@@ -8,3 +8,22 @@ test-results/
 *.keystore
 .env.local
 .env.*.local
+
+# Local configuration and credentials; commit only dummy templates.
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Personal portfolio exports and databases.
+portefeuille-*.json
+intra-wallet-backup*.json
+intrawallet-backup*.json
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm

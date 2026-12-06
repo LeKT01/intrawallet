@@ -11,7 +11,7 @@ def deploy(ftp, source, destination):
         (path for path in source.rglob("*") if path.is_file()),
         key=lambda path: (path.name in {"index.html", "sw.js"}, path.name == "sw.js", path),
     )
-    if not {"index.html", "sw.js", "market.php", ".htaccess"} <= {
+    if not {"index.html", "sw.js", "market.php", "market-rate-limit.php", ".htaccess"} <= {
         str(path.relative_to(source)) for path in files
     }:
         raise ValueError("Le dossier dist ne contient pas tous les fichiers attendus.")

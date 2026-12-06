@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/market-rate-limit.php';
+
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Vary: Origin');
@@ -20,6 +22,20 @@ $path = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
 function stop(int $status): never {
     http_response_code($status);
     exit;
+}
+
+function checkMarketQuota(): void {
+    try {
+        $stateDir = sys_get_temp_dir() . '/intrawallet-rate-' . hash('sha256', __DIR__);
+        $retryAfter = marketRateLimit($stateDir, $_SERVER['REMOTE_ADDR'] ?? '', time());
+    } catch (Throwable) {
+        header('Retry-After: 60');
+        stop(503);
+    }
+    if ($retryAfter > 0) {
+        header('Retry-After: ' . $retryAfter);
+        stop(429);
+    }
 }
 
 function send(array $value): never {
@@ -55,6 +71,7 @@ function upstream(string $url, string $accept = 'application/json', bool $stream
 }
 
 function loadJson(string $url): never {
+    checkMarketQuota();
     [$status, $body] = upstream($url);
     if ($status >= 400 && $status <= 599) stop($status);
     $value = json_decode($body, true);
@@ -101,6 +118,7 @@ try {
             loadJson('https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/quotes/latest?' .
                 http_build_query(['id' => implode(',', array_unique($ids)), 'convert' => 'CHF']));
         case '/market/six/etf-closings':
+            checkMarketQuota();
             $query = http_build_query(['select' => 'ISIN,ValorSymbol,TradingBaseCurrency,ClosingPrice,LatestTradeDate,MarketDate,Exchange',
                 'where' => 'ProductLine=ET', 'pagesize' => 10000]);
             foreach (['/fqs/closing.json', '/itf/fqs/delayed/closing.json'] as $endpoint) {
@@ -111,6 +129,7 @@ try {
             }
             stop(502);
         case '/market/xetra/nqse':
+            checkMarketQuota();
             [$status, $body] = upstream('https://api.boerse-frankfurt.de/v1/data/price_information?isin=IE00BYVQ9F29&mic=XETR',
                 'text/event-stream', true);
             $data = json_decode($body, true);
@@ -118,6 +137,7 @@ try {
                 || ($data['mic'] ?? '') !== 'XETR' || ($data['currency']['originalValue'] ?? '') !== 'EUR') stop(502);
             send($data);
         case '/market/tradegate/vusa':
+            checkMarketQuota();
             $base = 'https://www.tradegatebsx.com/';
             $query = '?isin=IE00B3XXRP09';
             $receivedAt = (int) (microtime(true) * 1000);

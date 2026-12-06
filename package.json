@@ -38,5 +38,16 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.6"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "@capacitor/cli": {
+      "tar": "8.1.3"
+    },
+    "@ionic/utils-subprocess": {
+      "cross-spawn": "7.1.1"
+    },
+    "glob": {
+      "minimatch": "11.0.10"
+    }
+  }
 }
