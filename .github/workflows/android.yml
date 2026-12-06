@@ -3,8 +3,12 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: ['release/v1.1.2-beta.4']
 permissions:
   contents: read
+env:
+  RELEASE_BUILD: ${{ github.ref_type == 'tag' || github.ref == 'refs/heads/release/v1.1.2-beta.4' }}
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.1.2-beta.4' }}
 jobs:
   quality:
     uses: ./.github/workflows/quality.yml
@@ -30,17 +34,17 @@ jobs:
         env:
           VITE_MARKET_RELAY_URL: ${{ vars.MARKET_RELAY_URL }}
       - name: Assembler l’APK de développement
-        if: github.ref_type != 'tag'
+        if: env.RELEASE_BUILD != 'true'
         working-directory: android
         run: ./gradlew :app:assembleDebug
       - uses: actions/upload-artifact@v4
-        if: github.ref_type != 'tag'
+        if: env.RELEASE_BUILD != 'true'
         with:
           name: IntraWallet-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Compiler et vérifier l’APK de distribution
-        if: github.ref_type == 'tag'
+        if: env.RELEASE_BUILD == 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -49,8 +53,8 @@ jobs:
         run: |
           set -euo pipefail
           expected_tag="v$(node -p 'require("./package.json").version')"
-          if [[ "$GITHUB_REF_NAME" != "$expected_tag" ]]; then
-            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version du commit ($expected_tag)."
+          if [[ "$RELEASE_TAG" != "$expected_tag" ]]; then
+            echo "::error::Le tag $RELEASE_TAG ne correspond pas à la version du commit ($expected_tag)."
             exit 1
           fi
           for secret in KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
@@ -69,17 +73,21 @@ jobs:
           apk=android/app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
           mkdir -p release
-          cp "$apk" "release/IntraWallet-$GITHUB_REF_NAME.apk"
-          (cd dist && zip -qr "../release/IntraWallet-web-$GITHUB_REF_NAME.zip" .)
-          (cd release && sha256sum ./*.apk ./*.zip > SHA256SUMS.txt)
+          cp "$apk" "release/IntraWallet-$RELEASE_TAG.apk"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            (cd dist && zip -qr "../release/IntraWallet-web-$RELEASE_TAG.zip" .)
+            (cd release && sha256sum ./*.apk ./*.zip > SHA256SUMS.txt)
+          else
+            (cd release && sha256sum ./*.apk > SHA256SUMS.txt)
+          fi
       - uses: actions/upload-artifact@v4
-        if: github.ref_type == 'tag'
+        if: env.RELEASE_BUILD == 'true'
         with:
           name: release-files
           path: release/
           if-no-files-found: error
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/release/v1.1.2-beta.4'
     needs: android
     runs-on: ubuntu-24.04
     permissions:
@@ -92,6 +100,25 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           flags=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" ./*.apk ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft "${flags[@]}"
+          if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            gh release create "$RELEASE_TAG" ./*.apk ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft "${flags[@]}"
+          else
+            test "$GITHUB_REF" = "refs/heads/release/v1.1.2-beta.4"
+            test "$RELEASE_TAG" = "v1.1.2-beta.4"
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+              echo "::error::Le tag $RELEASE_TAG existe déjà."
+              exit 1
+            fi
+            cat > release-notes.md <<'NOTES'
+          Bêta Android pour tester les modifications avant diffusion.
+
+          - Analyses : chaque fermeture connue peut être sélectionnée, avec la dernière répartition et sa date si aucun relevé n’existe ce jour-là.
+          - Vente : cours unitaire connu, estimation du montant brut et net après frais. Le montant réel reste saisi séparément ; aucun ordre n’est passé.
+
+          APK Android signé uniquement. Aucun déploiement web ou Infomaniak.
+          NOTES
+            gh release create "$RELEASE_TAG" ./*.apk SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "IntraWallet $RELEASE_TAG — bêta Android" --notes-file release-notes.md --prerelease --latest=false
+          fi
