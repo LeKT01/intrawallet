@@ -4,6 +4,7 @@ import DailyChart, { inPeriod, PeriodButtons } from './DailyChart'
 import { savePlatform } from './database'
 import type { CurrencyDisplay } from './currency'
 import type { HistoryPoint, Holding, Mark } from './ledger'
+import { allocationChartPoints } from './allocationHistory'
 import { categories, consolidate, platformKey, summarize, type Category } from './portfolio'
 import { Allocation, AssetTable, assetSymbol, type AllocationRow } from './PortfolioViews'
 import { Change, Icon, Metric, MoneyText, PanelHeading, percentLabel, shareLabel } from './ui'
@@ -46,11 +47,8 @@ export function AnalyticsView({ holdings, history, display, individualHistory }:
   ]
   const exposure: AllocationRow[] = grouped(filtered, item => item.source?.currency ?? 'Devise inconnue')
     .map(({ label, entries }) => ({ label, amount: summarize(entries).amount }))
-  const series = inPeriod(history, range).map(point => ({
-    date: point.date, value: point.allocation && point.value?.gt(0)
-      ? (point.allocation[historyCategory] ?? new Decimal(0)).div(point.value) : null,
-    detail: point.reconstructed ? 'Reconstitution' : point.usedOlderPrices ? 'Cours antérieurs inclus' : undefined,
-  }))
+  const series = inPeriod(allocationChartPoints(history, historyCategory), range)
+  const hasCarried = series.some(point => point.carried)
   return <div className="detail-stack">
     <section className="panel table-panel"><PanelHeading title="Composition et concentration" description={individualHistory
       ? "Positions individuelles et positions exactes des groupes. Les valeurs déclarées des groupes estimatifs sont exclues."
@@ -97,6 +95,7 @@ export function AnalyticsView({ holdings, history, display, individualHistory }:
         <PeriodButtons range={range} choose={setRange} minimumDays={7} /></div>
       <DailyChart points={series} label="Évolution du poids de la catégorie" format={shareLabel}
         empty="Des relevés complets sont nécessaires pour calculer le poids historique." />
+      {hasCarried && <p className="hint">Les points creux reprennent la dernière répartition connue, sans nouveau relevé.</p>}
     </section>
   </div>
 }

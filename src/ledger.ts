@@ -69,6 +69,8 @@ export interface HistoryPoint {
   result: Decimal | null
   reconstructed?: boolean
   closedMarketCarry?: boolean
+  usesClosedMarketPrices?: boolean
+  hasEquityHoldings?: boolean
   usedOlderPrices?: boolean
   usesNonMarketPrices?: boolean
   transferFees?: Decimal
@@ -86,6 +88,8 @@ export interface PortfolioData {
 const D = (value: Decimal.Value) => new Decimal(value)
 const poolKey = (asset: Asset, platform: string) => assetKey(asset) + '/' + platformKey(platform)
 const sum = (buckets: Bucket[]) => buckets.reduce((total, bucket) => total.plus(bucket.quantity), D(0))
+const venueFor = (asset: Asset) => asset.market?.code.split('.').at(-1)
+  ?? (asset.listing || catalogEntry(asset.category, asset.reference)?.listing)?.split(':')[0]
 const manualValuationSource = 'Valorisation manuelle'
 const manualMarkMatches = (mark: Mark, position: Position) =>
   mark.source !== manualValuationSource || mark.instrument === (position.listing ?? position.reference)
@@ -160,6 +164,16 @@ export function replay(data: PortfolioData, historical: Mark[] = [],
     }
   }
 
+  function allHeldMarketsClosed(date: string) {
+    if (!pools.size) return false
+    for (const pool of pools.values()) {
+      for (const { asset } of pool) {
+        if (asset.category === 'crypto' || !marketClosedDay(venueFor(asset) ?? '', date)) return false
+      }
+    }
+    return true
+  }
+
   function record(at: number, endOfDay: boolean, closedMarketCarry = false) {
     if (historical.length && pools.size === 0) return
     const date = dayKey(at)
@@ -167,32 +181,32 @@ export function replay(data: PortfolioData, historical: Mark[] = [],
     let complete = true
     let usedOlderPrices = false
     let usesNonMarketPrices = false
+    let usesClosedMarketPrices = false
+    let hasEquityHoldings = false
     const allocation: Partial<Record<Category, Decimal>> = {}
     for (const pool of pools.values()) {
       for (const bucket of pool) {
+        if (bucket.asset.category !== 'crypto') hasEquityHoldings = true
         const mark = markFor(bucket)
         if (!mark || mark.price === null) {
           complete = false
           continue
         }
         if (closedMarketCarry) {
-          const venue = bucket.asset.market?.code.split('.').at(-1)
-            ?? (bucket.asset.listing || catalogEntry(bucket.asset.category, bucket.asset.reference)?.listing)?.split(':')[0]
+          const venue = venueFor(bucket.asset)
           if (bucket.asset.category === 'crypto' || mark.timing !== 'close' || !isMarketMark(mark)
             || dayKey(mark.sourceAt) !== closingSessionForClosedDay(venue ?? '', date)) return
         }
         if (!isMarketMark(mark)) usesNonMarketPrices = true
         if (dayKey(mark.sourceAt) !== date) {
           usedOlderPrices = true
-          if (historical.length > 0) {
-            const venue = bucket.asset.market?.code.split('.').at(-1)
-              ?? (bucket.asset.listing || catalogEntry(bucket.asset.category, bucket.asset.reference)?.listing)?.split(':')[0]
-            let lastSession = date
-            if (venue && bucket.asset.category !== 'crypto' && mark.kind === 'market' && mark.timing === 'close') {
-              while (marketClosedDay(venue, lastSession)) lastSession = daysBefore(lastSession, 1)
-            }
-            if (dayKey(mark.sourceAt) !== lastSession) complete = false
-          }
+          const venue = venueFor(bucket.asset)
+          const closingDay = bucket.asset.category !== 'crypto' && isMarketMark(mark) && !hasUnknownQuoteTime(mark)
+            ? closingSessionForClosedDay(venue ?? '', date) : null
+          const sourcedOn = dayKey(mark.sourceAt)
+          const carriedMarketPrice = closingDay !== null && sourcedOn === closingDay
+          if (carriedMarketPrice) usesClosedMarketPrices = true
+          if (historical.length > 0 && !carriedMarketPrice) complete = false
         }
         const amount = D(mark.price).times(bucket.quantity)
         value = value.plus(amount)
@@ -202,7 +216,8 @@ export function replay(data: PortfolioData, historical: Mark[] = [],
     }
     if (closedMarketCarry && (!complete || !pools.size)) return
     const flows = unknownFlows || pendingOpenings.size > 0 ? null : netFlows
-    const point = { date, at, value: complete ? value : null, usedOlderPrices, usesNonMarketPrices, ...(closedMarketCarry ? { closedMarketCarry: true } : {}), transferFees, allocation: complete ? allocation : undefined,
+    const point = { date, at, value: complete ? value : null, usedOlderPrices, usesNonMarketPrices, ...(closedMarketCarry ? { closedMarketCarry: true } : {}),
+      ...(usesClosedMarketPrices ? { usesClosedMarketPrices: true } : {}), hasEquityHoldings, transferFees, allocation: complete ? allocation : undefined,
       netFlows: flows, result: complete && flows ? value.minus(flows).minus(transferFees) : null }
     if (endOfDay) history.set(date, point)
     if (!closedMarketCarry && !historical.length && at >= intradayStart) {
@@ -322,7 +337,7 @@ export function replay(data: PortfolioData, historical: Mark[] = [],
     if (endOfDay || (!historical.length && event.at >= intradayStart)) record(event.at, endOfDay)
     if (endOfDay && closedDaysThrough) {
       for (let date = daysBefore(dayKey(event.at), -1);
-        date <= closedDaysThrough && (!next || date < dayKey(next.at)) && marketClosedDay('', date);
+        date <= closedDaysThrough && (!next || date < dayKey(next.at)) && allHeldMarketsClosed(date);
         date = daysBefore(date, -1)) {
         record(Date.parse(date + 'T12:00:00Z'), true, true)
       }

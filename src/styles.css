@@ -188,6 +188,9 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .chart-panel { padding: 1rem 1.2rem; }
 .chart-panel .panel-header, .chart-panel .filter-bar { padding-inline: 0; }
 .platform-holdings { padding: 0 1.2rem .55rem; }
+.holding-actions { grid-column: 1 / -1; display: flex; }
+.holding-actions button, .sale-quantity-help button { min-height: 44px; }
+.sale-quantity-help { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; color: var(--muted); }
 .entry, .journal-list li { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: .65rem; align-items: center; padding: .7rem 0; border-top: 1px solid var(--line); font-size: .85rem; }
 .entry > span, .journal-list li > span { min-width: 0; overflow-wrap: anywhere; }
 .entry small, .journal-list small { display: block; color: var(--muted); margin-top: .22rem; font-size: .74rem; }

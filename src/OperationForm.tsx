@@ -5,7 +5,7 @@ import { rateToCHF, referenceRate } from './quotes'
 import { useRef, useState, type FormEvent } from 'react'
 import AssetPicker, { type AssetInput } from './AssetPicker'
 import { firstTrackingDate, operationNames, quoteTarget, type Operation, type OperationKind, type PortfolioData } from './ledger'
-import { parseAmount, platformKey, type Category } from './portfolio'
+import { parseAmount, platformKey, quantity as formatQuantity, type Category } from './portfolio'
 import { newId, platformName, useModal } from './PositionForm'
 
 function day(time: number) {
@@ -17,6 +17,7 @@ interface Props {
   initialAsset?: AssetInput
   data: PortfolioData
   fixedPlatform?: string
+  saleQuantity?: string
   platforms: string[]
   marketKey?: string
   cryptoKey?: string
@@ -24,9 +25,10 @@ interface Props {
   onClose: () => void
 }
 
-export default function OperationForm({ current, initialAsset, data, platforms, fixedPlatform, marketKey, cryptoKey, onSave, onClose }: Props) {
+export default function OperationForm({ current, initialAsset, data, platforms, fixedPlatform, saleQuantity, marketKey, cryptoKey, onSave, onClose }: Props) {
+  const fromHolding = saleQuantity !== undefined
   const { dialog, close } = useModal(onClose)
-  const [kind, setKind] = useState<OperationKind>(current?.kind ?? 'buy')
+  const [kind, setKind] = useState<OperationKind>(current?.kind ?? (fromHolding ? 'sell' : 'buy'))
   const [category, setCategory] = useState<Category>(current?.category ?? initialAsset?.category ?? 'etf')
   const [chosen, setChosen] = useState<AssetInput | null>(current ?? initialAsset ?? null)
   const [custom, setCustom] = useState<AssetInput | null>(null)
@@ -43,7 +45,7 @@ export default function OperationForm({ current, initialAsset, data, platforms, 
   const pending = useRef(false)
   const candidates = [...new Map([...data.positions, ...data.operations].map(asset => [quoteTarget(asset), asset])).values()]
   const first = firstTrackingDate(data)
-  const asset = chosen ?? (kind === 'buy' ? custom : null)
+  const asset = fromHolding ? initialAsset : chosen ?? (kind === 'buy' ? custom : null)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -98,10 +100,14 @@ export default function OperationForm({ current, initialAsset, data, platforms, 
   }}>
     <form className="position-form" onSubmit={submit} noValidate>
       <header className="dialog-header">
-        <div><p className="eyebrow">JOURNAL</p><h2 id="operation-title">{current ? 'Modifier l’opération' : 'Enregistrer une opération'}</h2></div>
+        <div><p className="eyebrow">JOURNAL</p><h2 id="operation-title">{current ? 'Modifier l’opération' : fromHolding ? 'Enregistrer une vente' : 'Enregistrer une opération'}</h2></div>
         <button type="button" className="icon-button" aria-label="Fermer" onClick={close} disabled={busy}>×</button>
       </header>
       <fieldset className="dialog-body" disabled={busy}>
+        {fromHolding ? <div className="operation-holding">
+          <strong>{initialAsset?.name}</strong>
+          <p className="hint">Vente déjà effectuée : IntraWallet l’ajoute au journal sans passer d’ordre.</p>
+        </div> : <>
         <div className="segments" role="group" aria-label="Type d’opération">
           {(Object.keys(operationNames) as OperationKind[]).filter(key => !fixedPlatform || key !== 'transfer').map(key => <button className="secondary segment-button"
             type="button" aria-pressed={kind === key} key={key} onClick={() => { setKind(key); setError('') }}>
@@ -122,8 +128,9 @@ export default function OperationForm({ current, initialAsset, data, platforms, 
         {kind === 'buy' && <AssetPicker fixedCategory={Boolean(fixedPlatform)} category={category} selected={chosen} onCategory={setCategory}
           onChoose={setChosen} onCustom={setCustom} marketKey={marketKey} cryptoKey={cryptoKey} />}
         {kind !== 'buy' && candidates.length === 0 && <p className="hint">Ajoute d’abord une position ou un achat dans ton portefeuille.</p>}
+        </>}
 
-        <div className="step"><span>2</span><h3>Renseigne le mouvement</h3></div>
+        <div className="step"><span>{fromHolding ? 1 : 2}</span><h3>{fromHolding ? "Détails de la vente" : "Renseigne le mouvement"}</h3></div>
         <div className="form-grid">
           <label>{kind === 'transfer' ? 'Plateforme de départ' : 'Plateforme'}
             <input value={platform} readOnly={Boolean(fixedPlatform)} list="operation-platforms" maxLength={80} placeholder="Ex. Revolut" onChange={event => setPlatform(event.target.value)} />
@@ -135,6 +142,10 @@ export default function OperationForm({ current, initialAsset, data, platforms, 
           <label>{kind === 'transfer' ? 'Quantité reçue à destination' : 'Quantité'}
             <input value={quantity} inputMode="decimal" maxLength={38} placeholder="Ex. 0,5" onChange={event => setQuantity(event.target.value)} />
           </label>
+          {fromHolding && <div className="sale-quantity-help">
+            <small>Quantité détenue actuellement : {formatQuantity(saleQuantity)}</small>
+            <button type="button" className="secondary" onClick={() => setQuantity(saleQuantity)}>Utiliser toute la quantité</button>
+          </div>}
           <label>Date de l’opération
             <input type="date" value={date} min={Number.isFinite(first) ? day(first) : undefined} max={day(Date.now())}
               onChange={event => setDate(event.target.value)} />
@@ -159,7 +170,7 @@ export default function OperationForm({ current, initialAsset, data, platforms, 
       </fieldset>
       <footer className="dialog-actions">
         {error && <p className="error dialog-error" role="alert">{error}</p>}<button type="button" className="secondary" onClick={close} disabled={busy}>Annuler</button>
-        <button type="submit" className="primary" disabled={busy || !asset}>Enregistrer l’opération</button></footer>
+        <button type="submit" className="primary" disabled={busy || !asset}>{fromHolding ? 'Enregistrer la vente' : 'Enregistrer l’opération'}</button></footer>
     </form>
   </dialog>
 }

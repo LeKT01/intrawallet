@@ -67,23 +67,23 @@ export function closeTimestamp(venue: string, day: string) {
 export const weekendCarryLabel = 'Marchés actions et ETF fermés · dernier relevé du portefeuille'
 
 /** Adds display points during weekend closures without changing recorded history. */
-export function carryWeekendChartPoints<T>(
-  points: readonly { date: string; value: T | null; detail?: string }[], today: string,
+export function carryWeekendChartPoints<T extends { date: string; value: unknown; detail?: string }>(
+  points: readonly T[], today: string, canCarry: (point: T, missing?: T) => boolean = () => true,
 ) {
   const display: (typeof points)[number][] = []
   let previous: (typeof points)[number] | undefined
   for (const next of [...points, undefined]) {
     const limit = next ? daysBefore(next.date, 1) : today
-    if (previous && previous.value !== null) {
+    if (previous && previous.value !== null && canCarry(previous)) {
       for (let date = daysBefore(previous.date, -1); date <= limit && marketClosedDay('', date); date = daysBefore(date, -1)) {
-        display.push({ date, value: previous.value, detail: weekendCarryLabel })
+        display.push({ ...previous, date, detail: weekendCarryLabel })
       }
     }
     if (next) {
       const last = display.at(-1)
-      previous = next.value === null && last?.value != null
+      previous = next.value === null && last?.value != null && canCarry(last, next)
         && last.date === daysBefore(next.date, 1) && marketClosedDay('', next.date)
-        ? { date: next.date, value: last.value, detail: weekendCarryLabel }
+        ? { ...last, date: next.date, detail: weekendCarryLabel }
         : next
       display.push(previous)
     }

@@ -210,9 +210,9 @@ export function Allocation({ rows, display, ring = false }: { rows: AllocationRo
   </div>
 }
 
-export function AssetDetail({ asset, data, series, quote: market, display, cryptoKey, onBack, onTrade, journal }: {
+export function AssetDetail({ asset, data, series, quote: market, display, cryptoKey, onBack, onTrade, onSell, journal }: {
   asset: Asset; data: PortfolioData; series?: DailySeries; quote?: Mark; display: CurrencyDisplay; cryptoKey: string
-  onBack: () => void; onTrade: () => void; journal: React.ReactNode
+  onBack: () => void; onTrade: () => void; onSell: (holding: Holding) => void; journal: React.ReactNode
 }) {
   const chart = assetChartMarks(data, asset.key, series?.marks ?? [])
   const entry = asset.entries[0]
@@ -246,7 +246,7 @@ export function AssetDetail({ asset, data, series, quote: market, display, crypt
       </div>
     </section>
     <section className="panel table-panel asset-platforms">
-      <PanelHeading title="Par plateforme" />
+      <PanelHeading title="Par plateforme" description="Enregistre une vente sur la plateforme où elle a eu lieu." />
       <div className="platform-holdings">{asset.entries.map(position => {
         const totals = summarize([position])
         return <div className="entry" key={position.id}>
@@ -255,6 +255,8 @@ export function AssetDetail({ asset, data, series, quote: market, display, crypt
           <span><strong>{position.valuation ? display.format(position.valuation.amount) : '—'}</strong>
             <small>{position.usesManualValuation ? 'Valeur saisie manuellement' : 'Valeur détenue'}</small></span>
           <span><Change value={totals.gain}>{totals.gain === null ? '—' : display.format(totals.gain, { signed: true })}</Change><small>Gain latent</small></span>
+          <div className="holding-actions"><button type="button" className="secondary" onClick={() => onSell(position)}
+            aria-label={`Enregistrer une vente de ${asset.name} sur ${position.platform}`}>Enregistrer une vente</button></div>
         </div>
       })}</div>
     </section>

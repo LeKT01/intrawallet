@@ -93,6 +93,7 @@ export default function App() {
   const [editor, setEditor] = useState<Position | 'new' | null>(null)
   const [tradeEditor, setTradeEditor] = useState<Operation | 'new' | null>(null)
   const [tradeAsset, setTradeAsset] = useState<Asset['entries'][number]>()
+  const [tradeSale, setTradeSale] = useState<Asset['entries'][number]>()
   const [toDelete, setToDelete] = useState<{ id: string; name: string; type: 'position' | 'operation' } | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -353,7 +354,8 @@ export default function App() {
       : groupStats.findIndex(stats => stats.holdings.some(holding => quoteTarget(holding) === key))
     navigate('positions', groupIndex < 0 ? key : 'group/' + groups[groupIndex].id)
   }
-  const openTrade = (asset?: Asset['entries'][number]) => { setTradeAsset(asset); setTradeEditor('new') }
+  const openTrade = (asset?: Asset['entries'][number]) => { setTradeSale(undefined); setTradeAsset(asset); setTradeEditor('new') }
+  const openSale = (holding: Asset['entries'][number]) => { setTradeSale(holding); setTradeAsset(holding); setTradeEditor('new') }
 
   async function confirmDelete() {
     if (!toDelete || deleting) return
@@ -382,7 +384,7 @@ export default function App() {
     platforms, display, sales: loaded?.view.sales ?? new Map(),
     onEdit: (item: JournalItem) => {
       if (item.type === 'position') setEditor(item.value)
-      else { setTradeAsset(undefined); setTradeEditor(item.value) }
+      else { setTradeSale(undefined); setTradeAsset(undefined); setTradeEditor(item.value) }
     },
     onDelete: (item: JournalItem) => setToDelete({ id: item.value.id, name: item.value.name, type: item.type }),
   }
@@ -531,7 +533,7 @@ export default function App() {
           : selectedAsset ? <AssetDetail key={selectedAsset.key} asset={selectedAsset} data={data}
             series={historySources.get(selectedAsset.key)} quote={marketByAsset.get(selectedAsset.key)}
             display={display} cryptoKey={quoteKey.coingecko} onBack={() => navigate('positions')}
-            onTrade={() => openTrade(selectedAsset.entries[0])}
+            onTrade={() => openTrade(selectedAsset.entries[0])} onSell={openSale}
             journal={<JournalView {...journalProps} items={journal.filter(item => quoteTarget(item.value) === selectedAsset.key)} filters={false} />} />
           : section === 'positions' ? <div className="detail-stack">
             <Suspense fallback={null}><GroupList groups={groups} {...groupDisplay} onCreate={createGroup} onOpen={openGroup} /></Suspense>
@@ -587,8 +589,9 @@ export default function App() {
       onConfigure={() => { setEditor(null); navigate('data') }} onClose={() => setEditor(null)}
       onSave={async (position, quote) => { await savePosition(position, editor !== 'new', quote); setMessage('Position enregistrée.') }} />}
     {tradeEditor !== null && <OperationForm current={tradeEditor === 'new' ? null : tradeEditor} initialAsset={tradeAsset}
+      saleQuantity={tradeSale?.quantity} fixedPlatform={tradeSale?.platform}
       data={data} platforms={platforms} marketKey={demoMode ? undefined : quoteKey.eodhd} cryptoKey={demoMode ? undefined : quoteKey.coingecko} onClose={() => setTradeEditor(null)}
-      onSave={async operation => { await saveOperation(operation, tradeEditor !== 'new'); setMessage('Transaction enregistrée.') }} />}
+      onSave={async operation => { await saveOperation(operation, tradeEditor !== 'new'); setMessage(tradeSale ? 'Vente enregistrée.' : 'Transaction enregistrée.') }} />}
     {toDelete && <ConfirmDialog title="Supprimer cette entrée ?" description={`L’entrée de ${toDelete.name} sera retirée du journal.`}
       confirm="Supprimer" busy={deleting} danger onClose={() => setToDelete(null)} onConfirm={() => void confirmDelete()} />}
   </div>
