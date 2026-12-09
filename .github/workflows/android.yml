@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     tags: ['v*']
+    branches: ['release/v1.1.4']
 permissions:
   contents: read
 jobs:
@@ -13,6 +14,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref == 'refs/heads/release/v1.1.4' && 'a26b22ed94c2fe8861a678c4a2bbeea6c4042298' || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -30,17 +33,17 @@ jobs:
         env:
           VITE_MARKET_RELAY_URL: ${{ vars.MARKET_RELAY_URL }}
       - name: Assembler l’APK de développement
-        if: github.ref_type != 'tag'
+        if: github.ref_type != 'tag' && github.ref != 'refs/heads/release/v1.1.4'
         working-directory: android
         run: ./gradlew :app:assembleDebug
       - uses: actions/upload-artifact@v4
-        if: github.ref_type != 'tag'
+        if: github.ref_type != 'tag' && github.ref != 'refs/heads/release/v1.1.4'
         with:
           name: IntraWallet-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Compiler et vérifier l’APK de distribution
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.ref == 'refs/heads/release/v1.1.4'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -49,7 +52,12 @@ jobs:
         run: |
           set -euo pipefail
           expected_tag="v$(node -p 'require("./package.json").version')"
-          if [[ "$GITHUB_REF_NAME" != "$expected_tag" ]]; then
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF" == refs/heads/release/v1.1.4 ]]; then
+            [[ "$(git rev-parse HEAD)" == a26b22ed94c2fe8861a678c4a2bbeea6c4042298 ]]
+            tag=v1.1.4
+          fi
+          if [[ "$tag" != "$expected_tag" ]]; then
             echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version du commit ($expected_tag)."
             exit 1
           fi
@@ -65,21 +73,44 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           export ANDROID_VERSION_CODE=$((30000 + GITHUB_RUN_NUMBER))
-          (cd android && ./gradlew :app:assembleRelease)
+          for attempt in 1 2 3; do
+            if (cd android && ./gradlew :app:assembleRelease) 2>&1 | tee "$RUNNER_TEMP/android-build.log"; then
+              break
+            fi
+            if [[ "$attempt" == 3 ]] || ! grep -Eq 'status code (429|502|503|504)' "$RUNNER_TEMP/android-build.log"; then
+              exit 1
+            fi
+            sleep $((20 * attempt))
+          done
           apk=android/app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose "$apk"
+          if [[ "$tag" == v1.1.4 ]]; then
+            current=$("$tools/aapt" dump badging "$apk" | sed -n '1p')
+            [[ "$current" == *"name='com.intrawallet.app'"* && "$current" == *"versionName='1.1.4'"* ]]
+            previous="$RUNNER_TEMP/previous-signed.apk"
+            curl --retry 3 -fsSL "https://github.com/LeKT01/intrawallet/releases/download/v1.1.2-beta.5/IntraWallet-v1.1.2-beta.5.apk" -o "$previous"
+            cert() { "$tools/apksigner" verify --print-certs "$1" | grep 'certificate SHA-256 digest:'; }
+            current_cert=$(cert "$apk")
+            previous_cert=$(cert "$previous")
+            [[ -n "$current_cert" && "$current_cert" == "$previous_cert" ]]
+            code() { "$tools/aapt" dump badging "$1" | sed -n "1s/.*versionCode='\([0-9]*\)'.*/\1/p"; }
+            current_code=$(code "$apk")
+            previous_code=$(code "$previous")
+            [[ "$current_code" =~ ^[0-9]+$ && "$previous_code" =~ ^[0-9]+$ && "$current_code" -gt "$previous_code" ]]
+          fi
           mkdir -p release
-          cp "$apk" "release/IntraWallet-$GITHUB_REF_NAME.apk"
-          (cd dist && zip -qr "../release/IntraWallet-web-$GITHUB_REF_NAME.zip" .)
+          cp "$apk" "release/IntraWallet-$tag.apk"
+          (cd dist && zip -qr "../release/IntraWallet-web-$tag.zip" .)
           (cd release && sha256sum ./*.apk ./*.zip > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.ref == 'refs/heads/release/v1.1.4'
         with:
           name: release-files
           path: release/
           if-no-files-found: error
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/release/v1.1.4'
     needs: android
     runs-on: ubuntu-24.04
     permissions:
@@ -89,9 +120,24 @@ jobs:
         with:
           name: release-files
       - name: Préparer la release pour validation
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" ./*.apk ./*.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --draft "${flags[@]}"
+      - name: Publier IntraWallet 1.1.4
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v1.1.4
+          commit=a26b22ed94c2fe8861a678c4a2bbeea6c4042298
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$tag" ./IntraWallet-v1.1.4.apk ./IntraWallet-web-v1.1.4.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$commit" --title "IntraWallet 1.1.4" \
+            --notes "Les fiches relient les cours disponibles sans inventer de cotation. Les jours de fermeture restent sélectionnables avec la mention « Marché fermé ». Le prix principal suit la devise choisie (CHF, EUR ou USD)." \
+            --draft
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
