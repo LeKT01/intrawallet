@@ -2,7 +2,7 @@ name: Déployer IntraWallet sur Infomaniak
 on:
   workflow_dispatch:
   push:
-    branches: ['deploy/infomaniak-v1.1.2']
+    branches: ['deploy/infomaniak-v1.1.3']
 
 permissions:
   contents: read
@@ -16,15 +16,15 @@ jobs:
     uses: ./.github/workflows/quality.yml
   deploy:
     needs: quality
-    if: github.ref == 'refs/heads/deploy/infomaniak-v1.1.2'
+    if: github.ref == 'refs/heads/deploy/infomaniak-v1.1.3'
     runs-on: ubuntu-24.04
     environment:
       name: infomaniak
       url: https://intrawallet.nova-studios.ch
     env:
       APP_URL: https://intrawallet.nova-studios.ch
-      PREVIOUS_INDEX_SHA256: d482f6036bd01637bfb82eaa8cbcce951e079ca896bab199318ee0e6ff263fc6
-      PREVIOUS_SW_SHA256: 5d12c6b45632699ff8fe125db3a369e8a41db8692a693220fa78a33b3af019c7
+      PREVIOUS_INDEX_SHA256: 533f709c6650ff72df0622f5140c28bcfddab27a4ea509bd1303971e1cdc20f6
+      PREVIOUS_SW_SHA256: b496619d4e79f14ca99678d3cf67966fafd86eb41e30ca977f0c696407531d0c
       INFOMANIAK_WEB_ROOT: ${{ vars.INFOMANIAK_WEB_ROOT }}
     steps:
       - name: Vérifier les réglages FTP
@@ -42,13 +42,13 @@ jobs:
           done
           exit "$missing"
       - uses: actions/checkout@v4
-      - name: Vérifier la correspondance avec la bêta validée
+      - name: Vérifier la correspondance avec le correctif validé
         run: |
-          git fetch --no-tags origin refs/tags/v1.1.2-beta.5
-          [ "$(git rev-parse FETCH_HEAD^{commit})" = '8a02d06e63d2df95a3b857b9011088aa24757bee' ]
-          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/infomaniak.yml' ':!deploy/infomaniak/deploy_guarded.py' ':!.github/workflows/android.yml' ':!package.json' ':!package-lock.json'
+          git fetch --no-tags origin a31cde48cc2a9f5f3d03d0a034fe3bc8c5ccf995
+          [ "$(git rev-parse FETCH_HEAD^{commit})" = 'a31cde48cc2a9f5f3d03d0a034fe3bc8c5ccf995' ]
+          git diff --exit-code FETCH_HEAD HEAD -- . ':!.github/workflows/infomaniak.yml' ':!deploy/infomaniak/deploy_guarded.py' ':!package.json' ':!package-lock.json'
           for file in package.json package-lock.json; do
-            git show "FETCH_HEAD:$file" | sed 's/"1\.1\.2-beta\.5"/"1.1.2"/g' | cmp - "$file"
+            git show "FETCH_HEAD:$file" | sed 's/"1[.]1[.]2"/"1.1.3"/g' | cmp - "$file"
           done
       - uses: actions/setup-node@v4
         with:

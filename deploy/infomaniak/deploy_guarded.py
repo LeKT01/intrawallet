@@ -146,7 +146,7 @@ def main():
             for attempt in range(3):
                 try:
                     verify(source)
-                    print("Version 1.1.2 et contrôles publics validés.", flush=True)
+                    print("Version 1.1.3 et contrôles publics validés.", flush=True)
                     return
                 except (OSError, ValueError, RuntimeError):
                     if attempt == 2:
