@@ -19,12 +19,12 @@ test('le détail du portefeuille garde chaque jour fermé sélectionnable sans c
         tx.oncomplete = () => resolve()
         tx.onabort = () => reject(tx.error)
         for (const [category, reference, name, dates] of [
-          ['etf', 'TGAT:TEST', 'ETF test', ['2026-12-28', '2026-12-30']],
+          ['etf', 'TGAT:VUSA', 'Vanguard S&P 500 test', ['2026-12-07', '2026-12-16', '2026-12-28', '2026-12-30']],
           ['stock', 'XNYS:TEST', 'Action test', ['2026-12-28', '2026-12-30', '2026-12-31']],
           ['crypto', 'MANUAL:TEST', 'Crypto test', ['2026-12-30', '2027-01-02', '2027-01-03']],
         ] as const) {
           tx.objectStore('positions').put({ id: reference, category, reference, listing: category === 'crypto' ? undefined : reference,
-            name, platform: 'Test', createdAt: Date.parse('2026-12-28T10:00:00Z'), quantity: '1', valuation: null,
+            name, platform: 'Test', createdAt: Date.parse(dates[0] + 'T10:00:00Z'), quantity: '1', valuation: null,
             cost: { kind: 'exact', amount: '50' } })
           for (const [i, date] of dates.entries()) {
             const at = Date.parse(date + 'T14:00:00Z')
@@ -38,7 +38,7 @@ test('le détail du portefeuille garde chaque jour fermé sélectionnable sans c
 
   await page.goto('/#positions')
   await page.reload()
-  for (const [asset, anchor] of [['ETF test', '30 déc. 2026'], ['Action test', '31 déc. 2026']]) {
+  for (const [asset, anchor] of [['Vanguard S&P 500 test', '30 déc. 2026'], ['Action test', '31 déc. 2026']]) {
     await page.goto('/#positions')
     await page.getByRole('button', { name: new RegExp('^' + asset) }).tap()
     const chart = page.locator('.asset-history')
@@ -53,15 +53,24 @@ test('le détail du portefeuille garde chaque jour fermé sélectionnable sans c
       const next = chart.getByRole('button', { name: 'Point suivant' })
       await point(anchor).tap()
       await expect(readout).not.toContainText('Marché fermé')
-      for (const date of [...(asset === 'ETF test' ? ['31 déc. 2026'] : []), '1 janv. 2027', '2 janv. 2027', '3 janv. 2027']) {
+      for (const date of [...(asset === 'Vanguard S&P 500 test' ? ['31 déc. 2026'] : []), '1 janv. 2027', '2 janv. 2027', '3 janv. 2027']) {
         await next.tap()
         await expect(readout).toContainText(date)
         await expect(readout).toContainText('Marché fermé')
         await expect(readout.locator('strong')).toHaveText(observed)
       }
       await expect(point('29 déc. 2026')).toHaveCount(0)
-      // Closed dates are actual selectable points, not a bridge over a break in the line.
-      await expect(chart.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+M[^M]+$/)
+      if (asset === 'Vanguard S&P 500 test' && period !== '7') {
+        await expect(point('16 déc. 2026')).toHaveCount(1)
+        await expect(point('17 déc. 2026')).toHaveCount(0)
+        await expect(point('24 déc. 2026').locator('title')).toContainText('Marché fermé')
+      }
+      // The known endpoints share a solid trace, without adding selectable quotes for missing open days.
+      await expect(chart.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+ L[^M]+$/)
+      await expect(chart.getByText('Aucun relevé intermédiaire sur certains intervalles.')).toBeVisible()
+      await chart.locator('.daily-table summary').tap()
+      await expect(chart.getByRole('row').filter({ hasText: '29 déc. 2026' })).toHaveCount(0)
+      await chart.locator('.daily-table summary').tap()
     }
     await range.selectOption('1')
     await expect(chart.locator('circle')).toHaveCount(24)
@@ -72,6 +81,7 @@ test('le détail du portefeuille garde chaque jour fermé sélectionnable sans c
   await page.getByRole('button', { name: /^Crypto test/ }).tap()
   const chart = page.locator('.asset-history')
   await expect(chart.locator('circle')).toHaveCount(3)
+  await expect(chart.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+ L[^M]+$/)
   await expect(chart.locator('.history-readout')).not.toContainText('Marché fermé')
   await expect(chart.locator('circle').filter({ has: page.locator('title', { hasText: /^2 janv\. 2027 · / }) })).toHaveCount(1)
 })

@@ -78,7 +78,7 @@ export default function AssetHistory({ marks, display, name, official, asset, cr
       <p className="hint">{range === 1 ? closed(today) ? 'Marché fermé. Le dernier prix disponible est conservé lorsqu’il est connu.' : 'Un point par heure écoulée. Un point creux reprend le dernier cours disponible.' : demoMode ? 'Cours fictifs par jour.' : official ? 'Prix de marché par jour. Le dernier point peut être la cotation du jour.' : 'Cours et prix d’opération enregistrés dans l’app.'}</p></div>
       <PeriodButtons range={range} choose={setRange} />
     </div>
-    <DailyChart points={points} stepDays={withClosures} label={'Courbe du cours de ' + name + ' en ' + display.currency}
+    <DailyChart connectGaps points={points} stepDays={withClosures} label={'Courbe du cours de ' + name + ' en ' + display.currency}
       format={value => unitPrice(value, display.currency)} empty={series.length && points.every(point => point.value === null) ? 'Aucun cours sur cette période.'
         : 'Les points apparaîtront avec les cours disponibles et un taux de change pour la devise choisie.'} />
     {range === 1 && status && <p className="hint" role="status">{status}</p>}

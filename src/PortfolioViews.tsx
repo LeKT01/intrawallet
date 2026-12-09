@@ -7,7 +7,7 @@ import AssetHistory from './AssetHistory'
 import { assetDescription } from './AssetPicker'
 import type { DailySeries } from './database'
 import { catalogEntry } from './catalog'
-import { currencies, type Currency, type CurrencyDisplay } from './currency'
+import { currencies, type CurrencyDisplay } from './currency'
 import { assetChartMarks, type Holding, type Mark, type PortfolioData } from './ledger'
 import { categories, consolidate, platformKey, quantity, sharedUnitPrice, summarize, unitPrice, type Category } from './portfolio'
 import { quoteIsStale, quoteTiming } from './quotes'
@@ -220,14 +220,19 @@ export function AssetDetail({ asset, data, series, quote: market, display, crypt
   const quote = price !== null && market && asset.entries.every(position => position.source?.id === market.id
     && position.source.source === market.source) ? market : undefined
   const usesManualValuation = asset.entries.some(position => position.usesManualValuation)
-  const native = quote?.originalPrice && quote.currency ? unitPrice(quote.originalPrice, quote.currency as Currency) : null
+  const quoteCurrency = currencies.find(code => code === quote?.currency)
+  const native = quote?.originalPrice && quoteCurrency ? unitPrice(quote.originalPrice, quoteCurrency) : null
+  const displayedNative = quoteCurrency === display.currency ? native : null
+  const displayPrice = price === null || displayedNative ? null : display.convert(price)
   return <div className="detail-stack asset-detail-layout">
     <div className="detail-actions"><button className="secondary" onClick={onBack}><Icon name="back" /> Portefeuille</button>
       <button className="primary" onClick={onTrade}><Icon name="plus" /> Ajouter une transaction</button></div>
     <section className="panel asset-detail-hero">
       <div className="asset-detail-identity"><AssetBadge asset={asset} /><div><h2>{asset.name}</h2><p>{assetDescription(entry) || categories[asset.category]}</p></div></div>
       <div className="asset-detail-price"><small>{quote ? 'Dernier cours de marché' : usesManualValuation ? 'Prix unitaire estimé' : 'Prix unitaire'}</small>
-        <strong><MoneyText>{mixed ? 'Plusieurs prix' : native ?? (price === null ? 'Indisponible' : display.format(price, { unit: true }))}</MoneyText></strong>
+        <strong><MoneyText>{mixed ? 'Plusieurs prix' : displayedNative ?? (displayPrice === null ? 'Indisponible' : unitPrice(displayPrice, display.currency))}</MoneyText></strong>
+        {!mixed && price !== null && !displayedNative && displayPrice === null && <p>Taux de change vers {display.currency} indisponible.</p>}
+        {native && !displayedNative && <p>Cours d’origine · {native}</p>}
         {quote && <p className={quoteIsStale(quote) ? 'stale-label' : 'muted'}>
           {quoteIsStale(quote) && quote.source !== 'Tradegate · relevé' && 'Cours ancien · '}{quoteTiming(quote)} · {quote.instrument ? quote.instrument + ' · ' : ''}{quote.source}
           {quote.source !== 'Tradegate · relevé' && ' · ' + timestamp.format(quote.sourceAt)}
