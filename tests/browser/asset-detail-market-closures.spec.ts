@@ -59,17 +59,18 @@ test('le détail du portefeuille garde chaque jour fermé sélectionnable sans c
         await expect(readout).toContainText('Marché fermé')
         await expect(readout.locator('strong')).toHaveText(observed)
       }
-      await expect(point('29 déc. 2026')).toHaveCount(0)
+      await expect(point('29 déc. 2026').locator('title')).toContainText('Aucun nouveau relevé')
+      await expect(point('29 déc. 2026').locator('title')).toContainText('Dernier prix disponible du 28 déc. 2026')
+      await expect(point('29 déc. 2026')).toHaveAttribute('cy', (await point('28 déc. 2026').getAttribute('cy'))!)
       if (asset === 'Vanguard S&P 500 test' && period !== '7') {
         await expect(point('16 déc. 2026')).toHaveCount(1)
-        await expect(point('17 déc. 2026')).toHaveCount(0)
+        await expect(point('17 déc. 2026').locator('title')).toContainText('Dernier prix disponible du 16 déc. 2026')
         await expect(point('24 déc. 2026').locator('title')).toContainText('Marché fermé')
       }
-      // The known endpoints share a solid trace, without adding selectable quotes for missing open days.
-      await expect(chart.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+ L[^M]+$/)
-      await expect(chart.getByText('Aucun relevé intermédiaire sur certains intervalles.')).toBeVisible()
+      // Missing days keep a horizontal level until the next known price, not an interpolated price.
+      await expect(chart.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+ H[^M]+ V[^M]+$/)
       await chart.locator('.daily-table summary').tap()
-      await expect(chart.getByRole('row').filter({ hasText: '29 déc. 2026' })).toHaveCount(0)
+      await expect(chart.getByRole('row').filter({ hasText: '29 déc. 2026' })).toContainText('Dernier prix connu')
       await chart.locator('.daily-table summary').tap()
     }
     await range.selectOption('1')
@@ -80,8 +81,9 @@ test('le détail du portefeuille garde chaque jour fermé sélectionnable sans c
   }
   await page.getByRole('button', { name: /^Crypto test/ }).tap()
   const chart = page.locator('.asset-history')
-  await expect(chart.locator('circle')).toHaveCount(3)
-  await expect(chart.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+ L[^M]+$/)
+  await expect(chart.locator('circle')).toHaveCount(5)
+  await expect(chart.locator('.chart-line')).toHaveAttribute('d', /^M[^M]+ H[^M]+ V[^M]+$/)
+  await expect(chart.locator('circle').filter({ has: page.locator('title', { hasText: /^1 janv\. 2027 · .*Aucun nouveau relevé/ }) })).toHaveCount(1)
   await expect(chart.locator('.history-readout')).not.toContainText('Marché fermé')
   await expect(chart.locator('circle').filter({ has: page.locator('title', { hasText: /^2 janv\. 2027 · / }) })).toHaveCount(1)
 })

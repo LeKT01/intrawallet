@@ -41,17 +41,23 @@ export default function AssetHistory({ marks, display, name, official, asset, cr
   const series = assetHistoryPoints(marks, today, asDisplayed, withClosures ? { venue, demo: demoMode } : undefined)
   let points: ChartPoint[]
   if (range === 1) {
-    const recent = new Map([...intraday, ...marks].filter(mark => mark.sourceAt >= now - 86400000 && mark.sourceAt <= now
+    const start = now - 23 * 3600000
+    const available = [...intraday, ...marks].filter(mark => mark.sourceAt <= now
       && !(demoMode && closed(dayKey(mark.sourceAt))))
-      .sort((a, b) => a.sourceAt - b.sourceAt || a.at - b.at).map(mark => [mark.sourceAt, mark]))
-    const readings = [...recent].map(([at, mark]) => ({
-      at, date: dayKey(at), value: mark.price === null ? null : asDisplayed(mark.price, dayKey(at)), detail: mark.source,
-    }))
-    const closedDays = new Map(series.filter(point => point.carried).map(point => [point.date, point]))
-    points = hourlyChartPoints(readings, now, date => closed(date) ? 'Marché fermé' : undefined).map(point => {
+      .sort((a, b) => a.sourceAt - b.sourceAt || a.at - b.at)
+    const readingsByTime = new Map<number, ChartPoint & { at: number }>()
+    let baseline: (ChartPoint & { at: number }) | undefined
+    for (const mark of available) {
+      const date = dayKey(mark.sourceAt)
+      const value = mark.price === null ? null : asDisplayed(mark.price, date)
+      if (value === null) continue
+      const reading = { at: mark.sourceAt, date, value, detail: mark.source }
+      if (reading.at < start) baseline = reading
+      else readingsByTime.set(reading.at, reading)
+    }
+    const readings = baseline ? [baseline, ...readingsByTime.values()] : [...readingsByTime.values()]
+    points = hourlyChartPoints(readings, now, date => closed(date) ? 'Marché fermé · dernier relevé disponible' : undefined, true).map(point => {
       if (!closed(point.date)) return point
-      const fallback = closedDays.get(point.date)
-      if (point.value === null && fallback) return { ...fallback, at: point.at }
       return point.value !== null && !point.detail?.startsWith('Marché fermé')
         ? { ...point, detail: ['Marché fermé', point.detail].filter(Boolean).join(' · ') }
         : point
@@ -61,11 +67,11 @@ export default function AssetHistory({ marks, display, name, official, asset, cr
   }
   const first = points.find(point => point.value !== null)?.value
   const last = [...points].reverse().find(point => point.value !== null)?.value
-  const change = (range !== 1 || points.some(point => point.value !== null && !point.carried)) && first?.gt(0) && last !== undefined && last !== null && points.filter(point => point.value !== null).length > 1
+  const change = points.some(point => point.value !== null && !point.carried) && first?.gt(0) && last !== undefined && last !== null && points.filter(point => point.value !== null).length > 1
     ? last.div(first).minus(1) : null
   let previous: Decimal | null = null
   const rows = points.map(point => {
-    const dailyChange = point.value !== null && previous?.gt(0) ? point.value.div(previous).minus(1) : null
+    const dailyChange = !point.carried && point.value !== null && previous?.gt(0) ? point.value.div(previous).minus(1) : null
     if (point.value !== null) previous = point.value
     return { ...point, dailyChange }
   })
@@ -78,7 +84,7 @@ export default function AssetHistory({ marks, display, name, official, asset, cr
       <p className="hint">{range === 1 ? closed(today) ? 'Marché fermé. Le dernier prix disponible est conservé lorsqu’il est connu.' : 'Un point par heure écoulée. Un point creux reprend le dernier cours disponible.' : demoMode ? 'Cours fictifs par jour.' : official ? 'Prix de marché par jour. Le dernier point peut être la cotation du jour.' : 'Cours et prix d’opération enregistrés dans l’app.'}</p></div>
       <PeriodButtons range={range} choose={setRange} />
     </div>
-    <DailyChart connectGaps points={points} stepDays={withClosures} label={'Courbe du cours de ' + name + ' en ' + display.currency}
+    <DailyChart stepCarry points={points} stepDays label={'Courbe du cours de ' + name + ' en ' + display.currency}
       format={value => unitPrice(value, display.currency)} empty={series.length && points.every(point => point.value === null) ? 'Aucun cours sur cette période.'
         : 'Les points apparaîtront avec les cours disponibles et un taux de change pour la devise choisie.'} />
     {range === 1 && status && <p className="hint" role="status">{status}</p>}
@@ -87,7 +93,8 @@ export default function AssetHistory({ marks, display, name, official, asset, cr
     {range !== 1 && rows.length > 0 && <details className="daily-table"><summary>Voir les cours et variations par jour</summary>
       <div className="daily-table-scroll"><table><thead><tr><th>Date</th><th>Cours</th><th>Variation</th></tr></thead>
         <tbody>{[...rows].reverse().map(point => <tr key={point.date}><td>{formatDay(point.date)}{closed(point.date) && <small className="muted"> · Marché fermé</small>}</td>
-          <td>{point.value === null ? '—' : unitPrice(point.value, display.currency)}</td>
+          <td>{point.value === null ? '—' : unitPrice(point.value, display.currency)}
+            {point.carried && <small className="muted"> · Dernier prix connu</small>}</td>
           <td>{point.dailyChange === null ? '—' : percent.format(point.dailyChange.toNumber())}</td></tr>)}</tbody>
       </table></div><p className="hint">Variation par rapport au point disponible précédent.</p>
     </details>}

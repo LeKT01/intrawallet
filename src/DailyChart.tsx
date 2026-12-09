@@ -24,10 +24,10 @@ const hourlyCarryLabel = 'Dernier relevé disponible'
 const readingTime = new Intl.DateTimeFormat('fr-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' })
 type TimedPoint = ChartPoint & { at: number }
 
-export function hourlyChartPoints(readings: TimedPoint[], now: number, closedLabel: (date: string) => string | undefined) {
+export function hourlyChartPoints(readings: TimedPoint[], now: number, closedLabel: (date: string) => string | undefined, throughNow = false) {
   const graph: TimedPoint[] = []
   let index = 0
-  const end = Math.floor(now / hour) * hour
+  const end = throughNow ? now : Math.floor(now / hour) * hour
   for (let at = end - 23 * hour; at <= end; at += hour) {
     while (index < readings.length && readings[index].at <= at) index++
     const previous = readings[index - 1]
@@ -64,13 +64,14 @@ export function PeriodButtons({ range, choose, minimumDays = 1 }: { range: numbe
   </label></>
 }
 
-export default function DailyChart({ points, label, format, empty, connectGaps = false, stepDays = false }: {
+export default function DailyChart({ points, label, format, empty, connectGaps = false, stepDays = false, stepCarry = false }: {
   points: ChartPoint[]
   label: string
   format: (value: Decimal) => string
   empty: string
   connectGaps?: boolean
   stepDays?: boolean
+  stepCarry?: boolean
 }) {
   const fillId = useId()
   const [selectedTime, setSelectedTime] = useState<number>()
@@ -109,6 +110,9 @@ export default function DailyChart({ points, label, format, empty, connectGaps =
     const start = segment[0]
     return segment.slice(1).reduce((path, point, index) => {
       const previous = segment[index]
+      if (stepCarry && (previous.point.carried || point.point.carried)) {
+        return path + ' H' + point.x.toFixed(2) + ' V' + point.y.toFixed(2)
+      }
       const middle = ((previous.x + point.x) / 2).toFixed(2)
       return path + ' C' + middle + ' ' + previous.y.toFixed(2) + ' ' + middle + ' ' + point.y.toFixed(2)
         + ' ' + point.x.toFixed(2) + ' ' + point.y.toFixed(2)
